@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/app_update_service.dart';
 import '../services/language_service.dart';
+import '../services/version_service.dart';
 import '../widgets/notice_rich_text.dart';
 import 'updating_screen.dart';
 
@@ -253,37 +254,85 @@ Future<void> showAppUpdateIfAvailable(BuildContext context,
 ///
 /// Checks immediately on start (so already-published updates pop up
 /// without waiting for the next event), re-checks on every
-/// `app_updates` change AND every 60 seconds (covers tables where
+/// `app_updates` change AND every 30 seconds (covers tables where
 /// realtime is not enabled). Each update id pops up AT MOST ONCE per
 /// device, and only while its dashboard route is visible.
 class AppUpdatePopupWatcher {
   StreamSubscription? _sub;
   Timer? _timer;
+  Timer? _retryTimer;
   bool _showing = false;
   bool _started = false;
+  BuildContext? _context;
+  int _retryCount = 0;
+  static const int _maxRetries = 3;
 
   /// Safe to call once per dashboard lifetime.
   Future<void> start(BuildContext context) async {
     if (_started) return;
     _started = true;
-    await _check(context);
+    _context = context;
+    await _check();
+    _subscribeToRealtime();
+    _startPeriodicCheck();
+  }
+
+  /// Public refresh: re-read installed version and re-check whether an
+  /// update popup is needed. Call this when the app returns to the
+  /// foreground after the Android package installer (install completed
+  /// or cancelled) so the comparison uses the real installed version.
+  Future<void> refresh() async {
+    await VersionService.refresh();
+    await _check();
+  }
+
+  void _subscribeToRealtime() {
+    _sub?.cancel();
     try {
       _sub = Supabase.instance.client
           .from(AppUpdateService.table)
-          .stream(primaryKey: ['id']).listen((_) {
-        _check(context);
-      });
-    } catch (_) {}
+          .stream(primaryKey: ['id'])
+          .listen(
+        (List<Map<String, dynamic>> rows) {
+          // Trigger check on any change to app_updates table
+          _check();
+        },
+        onError: (error) {
+          // Retry connection on error
+          if (_retryCount < _maxRetries) {
+            _retryCount++;
+            _retryTimer?.cancel();
+            _retryTimer = Timer(Duration(seconds: 5 * _retryCount), () {
+              _subscribeToRealtime();
+            });
+          }
+        },
+      );
+    } catch (e) {
+      // Retry on initial connection failure
+      if (_retryCount < _maxRetries) {
+        _retryCount++;
+        _retryTimer?.cancel();
+        _retryTimer = Timer(Duration(seconds: 5 * _retryCount), () {
+          _subscribeToRealtime();
+        });
+      }
+    }
+  }
+
+  void _startPeriodicCheck() {
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
-      _check(context);
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _check();
     });
   }
 
   void dispose() {
     _sub?.cancel();
     _timer?.cancel();
+    _retryTimer?.cancel();
     _started = false;
+    _context = null;
   }
 
   Future<Set<String>> _popupSeen() async {
@@ -307,22 +356,33 @@ class AppUpdatePopupWatcher {
     } catch (_) {}
   }
 
-  Future<void> _check(BuildContext context) async {
-    if (_showing || !context.mounted) return;
+  Future<void> _check() async {
+    final context = _context;
+    if (context == null) return;
+    if (_showing) return;
+    if (!context.mounted) return;
+
     // Only pop up while the dashboard itself is the visible route.
     try {
       if (ModalRoute.of(context)?.isCurrent != true) return;
-    } catch (_) {}
+    } catch (_) {
+      return;
+    }
+
     try {
       final installed =
           await AppUpdateService.installedVersionCode();
       final active = await AppUpdateService.fetchActiveUpdate();
+
       if (!context.mounted) return;
       if (!AppUpdateService.shouldUpdate(installed, active)) return;
+
       final id = active!.id;
       if (id.isEmpty) return;
+
       final seen = await _popupSeen();
       if (seen.contains(id)) return;
+
       // Honour "Later" tapped anywhere (e.g. the startup prompt).
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -332,11 +392,18 @@ class AppUpdatePopupWatcher {
           return;
         }
       } catch (_) {}
+
       try {
         if (ModalRoute.of(context)?.isCurrent != true) return;
-      } catch (_) {}
+      } catch (_) {
+        return;
+      }
+
       _showing = true;
-      if (!context.mounted) return;
+      if (!context.mounted) {
+        _showing = false;
+        return;
+      }
       await showAppUpdateDialog(context, active);
       await _markPopupSeen(id);
     } catch (_) {

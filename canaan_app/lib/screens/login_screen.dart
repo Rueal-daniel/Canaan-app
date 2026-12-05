@@ -6,6 +6,7 @@ import '../services/session_service.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/animations.dart';
 import 'admin/admin_dashboard.dart';
+import 'complaint_page.dart';
 import 'teacher/teacher_dashboard.dart';
 import 'student/student_dashboard.dart';
 import 'reset_password_page.dart';
@@ -24,7 +25,8 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -34,17 +36,15 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
-
-  @override
-  void dispose() {
-    _usernameController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
+  late AnimationController _animController;
 
   @override
   void initState() {
     super.initState();
+    _animController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..forward();
     if (widget.suspendedNotice) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -55,6 +55,14 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _animController.dispose();
+    super.dispose();
+  }
+
   void _showSuspendedDialog({required bool isTeacher}) {
     final message = isTeacher
         ? 'You have been suspended by Teacher'
@@ -62,52 +70,77 @@ class _LoginScreenState extends State<LoginScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: Colors.white,
+        contentPadding: EdgeInsets.zero,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: Color(0xFFEF4444),
-                shape: BoxShape.circle,
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFFEF4444), Color(0xFFD97706)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(24),
+                  topRight: Radius.circular(24),
+                ),
               ),
-              child: const Icon(
-                Icons.block_rounded,
-                color: Colors.white,
-                size: 36,
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.block_rounded,
+                      color: Color(0xFFEF4444),
+                      size: 36,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Account Suspended',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF111827),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              'Account Suspended',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF111827),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 13.5,
+                  color: Colors.grey.shade600,
+                  height: 1.5,
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 13.5,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(ctx),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF1565C0),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                   ),
                   elevation: 0,
                 ),
@@ -120,6 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -151,17 +185,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       if (user != null) {
-        // Persist the Supabase login session (row id + role ONLY).
-        // Never store username or password locally.
         final userId = user['id']?.toString();
         if (userId != null && userId.isNotEmpty) {
           await SessionService.saveSession(
             userId: userId,
             role: _selectedRole!.name,
           );
-          // Fresh login: the viewed student starts as the login student.
-          // (Linked switching only changes the ACTIVE student afterwards
-          // and never touches this login session.)
           if (_selectedRole == UserRole.student) {
             await LinkedStudentService.setActiveStudentId(userId);
           } else {
@@ -228,39 +257,15 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1565C0),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.school_rounded,
-                      size: 48,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Text(
-                    'Welcome Back!',
-                    style: GoogleFonts.poppins(
-                      fontSize: 30,
-                      fontWeight: FontWeight.bold,
-                      color: const Color(0xFF1A1A2E),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Login to continue to your account',
-                    style: GoogleFonts.poppins(
-                      fontSize: 15,
-                      color: Colors.grey.shade500,
-                    ),
-                  ),
+                  const _LogoWidget(),
+                  const SizedBox(height: 32),
+                  _buildWelcomeHeader(),
                   const SizedBox(height: 36),
                   _buildRoleSelection(),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 32),
                   _buildLoginCard(),
+                  const SizedBox(height: 16),
+                  _buildComplaintButton(),
                 ],
               ),
             ),
@@ -270,21 +275,60 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Widget _buildWelcomeHeader() {
+    return Column(
+      children: [
+        Text(
+          'Welcome Back!',
+          style: GoogleFonts.poppins(
+            fontSize: 32,
+            fontWeight: FontWeight.w800,
+            color: const Color(0xFF1A1A2E),
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Sign in to continue to your account',
+          style: GoogleFonts.poppins(
+            fontSize: 15.5,
+            color: Colors.grey.shade500,
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildRoleSelection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 12),
-          child: Text(
-            'Select your role',
-            style: GoogleFonts.poppins(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF1A1A2E),
-            ),
+          padding: const EdgeInsets.only(left: 2, bottom: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1565C0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Select your role',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF1A1A2E),
+                ),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -292,6 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.admin,
                 Icons.admin_panel_settings_rounded,
                 'Admin',
+                'Manage school',
               ),
             ),
             const SizedBox(width: 12),
@@ -300,6 +345,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.teacher,
                 Icons.co_present_rounded,
                 'Teacher',
+                'Manage classes',
               ),
             ),
             const SizedBox(width: 12),
@@ -308,6 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 UserRole.student,
                 Icons.school_rounded,
                 'Student',
+                'Join class',
               ),
             ),
           ],
@@ -316,7 +363,7 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildRoleCard(UserRole role, IconData icon, String label) {
+  Widget _buildRoleCard(UserRole role, IconData icon, String label, String sub) {
     final isSelected = _selectedRole == role;
     return GestureDetector(
       onTap: () => setState(() {
@@ -324,44 +371,65 @@ class _LoginScreenState extends State<LoginScreen> {
         _errorMessage = null;
       }),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 8),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 10),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFF1565C0) : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: isSelected ? const Color(0xFF1565C0) : Colors.grey.shade200,
+            color: isSelected ? const Color(0xFF1565C0) : Colors.grey.shade100,
             width: isSelected ? 2 : 1,
           ),
           boxShadow: [
             if (isSelected)
               BoxShadow(
-                color: const Color(0xFF1565C0).withValues(alpha: 0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF1565C0).withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
               )
             else
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 6,
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
                 offset: const Offset(0, 2),
               ),
           ],
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              size: 30,
-              color: isSelected ? Colors.white : const Color(0xFF1565C0),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : const Color(0xFF1565C0).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                icon,
+                size: 32,
+                color: isSelected ? Colors.white : const Color(0xFF1565C0),
+              ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               label,
               style: GoogleFonts.poppins(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
                 color: isSelected ? Colors.white : const Color(0xFF1A1A2E),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              sub,
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: isSelected
+                    ? Colors.white.withValues(alpha: 0.8)
+                    : Colors.grey.shade500,
               ),
             ),
           ],
@@ -372,15 +440,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildLoginCard() {
     return Container(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(26),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -388,7 +456,7 @@ class _LoginScreenState extends State<LoginScreen> {
         children: [
           CustomTextField(
             controller: _usernameController,
-            hintText: 'Enter your username',
+            hintText: 'Username',
             icon: Icons.person_outline_rounded,
             validator: (value) {
               if (value == null || value.isEmpty) {
@@ -397,10 +465,10 @@ class _LoginScreenState extends State<LoginScreen> {
               return null;
             },
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           CustomTextField(
             controller: _passwordController,
-            hintText: 'Enter your password',
+            hintText: 'Password',
             icon: Icons.lock_outline_rounded,
             obscureText: _obscurePassword,
             suffixIcon: IconButton(
@@ -421,6 +489,31 @@ class _LoginScreenState extends State<LoginScreen> {
               return null;
             },
           ),
+          const SizedBox(height: 14),
+          Align(
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: false,
+                  onChanged: (_) {},
+                  activeColor: const Color(0xFF1565C0),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Text(
+                  'Remember me',
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: Colors.grey.shade700,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
@@ -434,21 +527,21 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Text(
                 'Forgot Password?',
                 style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                   color: const Color(0xFF1565C0),
                 ),
               ),
             ),
           ),
           if (_errorMessage != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.shade200),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red.shade100),
               ),
               child: Row(
                 children: [
@@ -457,13 +550,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: Colors.red.shade600,
                     size: 20,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _errorMessage!,
                       style: GoogleFonts.poppins(
                         fontSize: 13,
                         color: Colors.red.shade600,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
@@ -472,41 +566,135 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ],
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            height: 54,
-            child: ElevatedButton(
+          _buildLoginButton(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoginButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: _isLoading
+          ? const Center(
+              child: SizedBox(
+                height: 24,
+                width: 24,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2.5,
+                ),
+              ),
+            )
+          : ElevatedButton(
               onPressed: _isLoading ? null : _handleLogin,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF1565C0),
                 foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(
-                  0xFF1565C0,
-                ).withValues(alpha: 0.6),
+                disabledBackgroundColor:
+                    const Color(0xFF1565C0).withValues(alpha: 0.6),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 elevation: 0,
               ),
-              child: _isLoading
-                  ? const SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2.5,
-                      ),
-                    )
-                  : Text(
-                      'Login',
-                      style: GoogleFonts.poppins(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+              child: Text(
+                'Sign In',
+                style: GoogleFonts.poppins(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
+    );
+  }
+
+  Widget _buildComplaintButton() {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          SlidePageRoute(page: const ComplaintPage()),
+        );
+      },
+      child: Container(
+        width: 150,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: const Color(0xFFEF4444).withValues(alpha: 0.3),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEF4444).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.report_problem_rounded,
+                color: Color(0xFFEF4444),
+                size: 22,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'File a Complaint',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFFEF4444),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LogoWidget extends StatelessWidget {
+  const _LogoWidget();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 86,
+      height: 86,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1565C0).withValues(alpha: 0.4),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: const Icon(
+        Icons.school_rounded,
+        size: 42,
+        color: Colors.white,
       ),
     );
   }

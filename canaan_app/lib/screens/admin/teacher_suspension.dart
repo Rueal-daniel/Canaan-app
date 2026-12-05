@@ -3,7 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
+import '../../services/leave_service.dart';
 import '../../services/session_service.dart';
+import '../../widgets/admin_premium.dart';
+import '../../widgets/call_confirmation_popup.dart';
 
 /// Admin → Teachers → Teacher Suspension.
 ///
@@ -31,26 +34,40 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
   String _statusFilter = 'all'; // all|active|suspended
   bool _isLoading = true;
   bool _isWorking = false;
+  bool _fetching = false;
+  bool _loadFailed = false;
+  int _lastTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _tabController.addListener(_onTabChanged);
     _fetchTeachers();
+  }
+
+  void _onTabChanged() {
+    // TabController fires on every animation tick — only rebuild
+    // when the selected tab actually changes, otherwise each swipe
+    // triggers dozens of setStates and freezes the UI.
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index == _lastTabIndex) return;
+    _lastTabIndex = _tabController.index;
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _fetchTeachers() async {
-    setState(() => _isLoading = true);
+    if (_fetching) return;
+    _fetching = true;
+    if (mounted) setState(() => _isLoading = true);
     try {
       final data = await _client
           .from('teachers')
@@ -60,10 +77,18 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
         setState(() {
           _allTeachers = List<Map<String, dynamic>>.from(data);
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -75,17 +100,19 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
     return section[0].toUpperCase() + section.substring(1);
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
-  }
-
-  List<Map<String, dynamic>> get _visible {
+  /// Normalized section match so casing/format differences in stored
+  /// rows can never blank out a tab.
+  List<Map<String, dynamic>> _visibleFor(String section) {
     final q = _searchQuery.toLowerCase();
+    final want = LeaveService.normalizeSection(section);
     return _allTeachers.where((t) {
-      if (t['section'] != _currentSection) return false;
+      final teacherSection = LeaveService.normalizeSection(
+          (t['section'] ?? '').toString());
+      // Include teachers with no assigned section in every tab so they
+      // are never hidden from suspension management.
+      if (teacherSection.isNotEmpty && teacherSection != want) {
+        return false;
+      }
       final suspended = AuthService.isSuspended(t);
       if (_statusFilter == 'active' && suspended) return false;
       if (_statusFilter == 'suspended' && !suspended) return false;
@@ -103,81 +130,37 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
 
   int _countStatus(String section, {required bool suspended}) {
     return _allTeachers.where((t) {
-      final inSection = section == 'all' || t['section'] == section;
+      final sec = LeaveService.normalizeSection((t['section'] ?? '').toString());
+      final want = LeaveService.normalizeSection(section);
+      final inSection = section == 'all' || sec == want;
       final isSusp = AuthService.isSuspended(t);
       return inSection && (suspended ? isSusp : !isSusp);
     }).length;
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
-  void _confirmSuspend(Map<String, dynamic> t) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Suspend Teacher?',
-            style:
-                GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text(
+  void _confirmSuspend(Map<String, dynamic> t) async {
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Suspend Teacher?',
+      message:
           'Are you sure you want to suspend this teacher? This teacher will no longer be able to log in until their account is restored.',
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _applyStatus(t, suspended: true);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Suspend Teacher',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+      confirmLabel: 'Suspend Teacher',
+      danger: true,
     );
+    if (yes != true) return;
+    await _applyStatus(t, suspended: true);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Teacher Suspension',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        'Teacher Suspension',
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,
@@ -195,85 +178,59 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-            child: Text('Suspend or restore teacher accounts.',
-                style: GoogleFonts.poppins(
-                    fontSize: 13.5, color: Colors.grey.shade600)),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: AdminHeader(
+              icon: Icons.block_rounded,
+              title: 'Teacher Suspension',
+              subtitle: 'Suspend or restore teacher accounts.',
+              accent: Canaan.danger,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _statusFilter,
-                      style: GoogleFonts.poppins(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF1A1A2E)),
-                      dropdownColor: Colors.white,
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'all', child: Text('All')),
-                        DropdownMenuItem(
-                            value: 'active', child: Text('Active')),
-                        DropdownMenuItem(
-                            value: 'suspended', child: Text('Suspended')),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() => _statusFilter = v);
-                        }
-                      },
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  child: AdminCard(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    radius: 14,
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _statusFilter,
+                        style: Canaan.semi(13),
+                        dropdownColor: Colors.white,
+                        items: const [
+                          DropdownMenuItem(
+                              value: 'all', child: Text('All')),
+                          DropdownMenuItem(
+                              value: 'active', child: Text('Active')),
+                          DropdownMenuItem(
+                              value: 'suspended', child: Text('Suspended')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) {
+                            setState(() => _statusFilter = v);
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: TextField(
+                  child: AdminSearchBar(
                     controller: _searchController,
+                    hint: 'Search teachers...',
                     onChanged: (v) => setState(() => _searchQuery = v),
-                    style: GoogleFonts.poppins(fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Search teachers...',
-                      hintStyle: GoogleFonts.poppins(
-                          color: Colors.grey.shade400, fontSize: 14),
-                      prefixIcon: const Icon(Icons.search_rounded,
-                          color: Color(0xFF1565C0)),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon:
-                                  const Icon(Icons.clear_rounded, size: 20),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 14),
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none),
-                      enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide:
-                              BorderSide(color: Colors.grey.shade200)),
-                      focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                              color: Color(0xFF1565C0), width: 2)),
-                    ),
+                    onClear: _searchQuery.isNotEmpty
+                        ? () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          }
+                        : null,
                   ),
                 ),
               ],
@@ -282,17 +239,24 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
           if (!_isLoading) _summaryRow(),
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFF1565C0)))
-                : TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _teacherList(),
-                      _teacherList(),
-                      _teacherList(),
-                    ],
-                  ),
+                ? const AdminLoading()
+                : _loadFailed && _allTeachers.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: AdminErrorState(
+                          message:
+                              'Could not load teachers. Check your connection and try again.',
+                          onRetry: _fetchTeachers,
+                        ),
+                      )
+                    : TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _teacherListFor(_sections[0]),
+                          _teacherListFor(_sections[1]),
+                          _teacherListFor(_sections[2]),
+                        ],
+                      ),
           ),
         ],
       ),
@@ -300,8 +264,12 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
   }
 
   Widget _summaryRow() {
-    final total =
-        _allTeachers.where((t) => t['section'] == _currentSection).length;
+    final want = LeaveService.normalizeSection(_currentSection);
+    final total = _allTeachers
+        .where((t) =>
+            LeaveService.normalizeSection((t['section'] ?? '').toString()) ==
+            want)
+        .length;
     final suspended = _countStatus(_currentSection, suspended: true);
     final active = total - suspended;
     return Padding(
@@ -309,69 +277,38 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
       child: Row(
         children: [
           Expanded(
-              child: _miniStat('Total Teachers', '$total',
-                  Icons.groups_rounded, const Color(0xFF6366F1))),
+              child: StatCard(
+                  label: 'Total Teachers',
+                  value: '$total',
+                  icon: Icons.groups_rounded,
+                  color: Canaan.violet)),
           const SizedBox(width: 10),
           Expanded(
-              child: _miniStat('Active Teachers', '$active',
-                  Icons.check_circle_rounded, const Color(0xFF22C55E))),
+              child: StatCard(
+                  label: 'Active Teachers',
+                  value: '$active',
+                  icon: Icons.check_circle_rounded,
+                  color: Canaan.teal)),
           const SizedBox(width: 10),
           Expanded(
-              child: _miniStat('Suspended Teachers', '$suspended',
-                  Icons.block_rounded, const Color(0xFFEF4444))),
+              child: StatCard(
+                  label: 'Suspended Teachers',
+                  value: '$suspended',
+                  icon: Icons.block_rounded,
+                  color: Canaan.danger)),
         ],
       ),
     );
   }
 
-  Widget _miniStat(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3)),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 6),
-          Text(value,
-              style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF111827))),
-          Text(label,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  color: const Color(0xFF6B7280))),
-        ],
-      ),
-    );
-  }
-
-  Widget _teacherList() {
-    final items = _visible;
+  Widget _teacherListFor(String section) {
+    final items = _visibleFor(section);
     if (items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.co_present_rounded,
-                size: 64, color: Colors.grey.shade300),
-            const SizedBox(height: 16),
-            Text('No teachers found in this section.',
-                style: GoogleFonts.poppins(
-                    fontSize: 15, color: Colors.grey.shade500)),
-          ],
+      return const SingleChildScrollView(
+        padding: EdgeInsets.all(20),
+        child: AdminEmpty(
+          icon: Icons.co_present_rounded,
+          title: 'No teachers found in this section.',
         ),
       );
     }
@@ -382,92 +319,76 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
         final t = items[i];
         final suspended = AuthService.isSuspended(t);
         final name = (t['full_name'] ?? '').toString();
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2)),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: (suspended
-                            ? Colors.red
-                            : const Color(0xFF1565C0))
-                        .withValues(alpha: 0.1),
-                    child: Text(_initials(name),
-                        style: GoogleFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: suspended
-                                ? Colors.red
-                                : const Color(0xFF1565C0))),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF111827))),
-                        const SizedBox(height: 2),
-                        Text((t['email'] ?? '').toString(),
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                color: Colors.grey.shade500)),
-                      ],
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: AdminCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    PersonAvatar(
+                      name: name,
+                      color:
+                          suspended ? Canaan.danger : Canaan.royal,
+                      radius: 24,
                     ),
-                  ),
-                  _statusBadge(suspended),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _infoLine('Phone', (t['phone'] ?? '').toString()),
-              _infoLine('Section', _prettySection((t['section'] ?? '').toString())),
-              _infoLine('Username', (t['username'] ?? '').toString()),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: ElevatedButton(
-                  onPressed: _isWorking
-                      ? null
-                      : () => suspended
-                          ? _confirmUnsuspend(t)
-                          : _confirmSuspend(t),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: suspended
-                        ? const Color(0xFF22C55E)
-                        : const Color(0xFFEF4444),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: Colors.grey.shade300,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: Text(
-                      suspended ? 'Unsuspend Teacher' : 'Suspend Teacher',
-                      style: GoogleFonts.poppins(
-                          fontSize: 14, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Canaan.semi(15)),
+                          const SizedBox(height: 2),
+                          Text((t['email'] ?? '').toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Canaan.meta(12)),
+                        ],
+                      ),
+                    ),
+                    StatusPill(
+                      text: suspended ? 'Suspended' : 'Active',
+                      color:
+                          suspended ? Canaan.danger : Canaan.teal,
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                _phoneInfoLine('Phone', (t['phone'] ?? '').toString()),
+                _infoLine('Section', _prettySection((t['section'] ?? '').toString())),
+                _infoLine('Username', (t['username'] ?? '').toString()),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: _isWorking
+                        ? null
+                        : () => suspended
+                            ? _confirmUnsuspend(t)
+                            : _confirmSuspend(t),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: suspended
+                          ? Canaan.teal
+                          : Canaan.danger,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: Canaan.muted,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                        suspended ? 'Unsuspend Teacher' : 'Suspend Teacher',
+                        style: GoogleFonts.poppins(
+                            fontSize: 14, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -481,59 +402,74 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
         children: [
           SizedBox(
             width: 80,
-            child: Text(label,
-                style: GoogleFonts.poppins(
-                    fontSize: 12.5, color: Colors.grey.shade500)),
+            child: Text(label, style: Canaan.meta(12.5)),
           ),
           Expanded(
             child: Text(value.isEmpty ? '—' : value,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF1A1A2E))),
+                style: Canaan.semi(12.5)),
           ),
         ],
       ),
     );
   }
 
-  void _confirmUnsuspend(Map<String, dynamic> t) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Restore Teacher Account?',
-            style:
-                GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text(
-          'This teacher will be allowed to log in again.',
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
+  /// Clickable phone info line for the suspension screen.
+  Widget _phoneInfoLine(String label, String value) {
+    final hasNumber = value.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 80,
+            child: Text(label, style: Canaan.meta(12.5)),
           ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _applyStatus(t, suspended: false);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF22C55E),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Unsuspend Teacher',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
+          Expanded(
+            child: hasNumber
+                ? InkWell(
+                    onTap: () =>
+                        showCallConfirmationPopup(context, phoneNumber: value),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.phone_rounded,
+                              size: 16, color: Canaan.royal),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(value,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Canaan.semi(12.5,
+                                    color: Canaan.royal)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : Text(value.isEmpty ? '—' : value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.semi(12.5)),
           ),
         ],
       ),
     );
+  }
+
+  void _confirmUnsuspend(Map<String, dynamic> t) async {
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Restore Teacher Account?',
+      message: 'This teacher will be allowed to log in again.',
+      confirmLabel: 'Unsuspend Teacher',
+    );
+    if (yes != true) return;
+    await _applyStatus(t, suspended: false);
   }
 
   Future<void> _applyStatus(Map<String, dynamic> t,
@@ -551,38 +487,13 @@ class _TeacherSuspensionState extends State<TeacherSuspension>
         suspended
             ? 'Teacher suspended. Login blocked.'
             : 'Access restored. Teacher is active again.',
-        suspended ? Colors.red : Colors.green,
+        suspended ? Canaan.danger : Canaan.teal,
       );
     } catch (e) {
-      _snack('Could not update status. Please try again.', Colors.red);
+      _snack('Could not update status. Please try again.', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isWorking = false);
     }
-  }
-
-  Widget _statusBadge(bool suspended) {
-    final color =
-        suspended ? const Color(0xFFEF4444) : const Color(0xFF22C55E);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-              width: 7,
-              height: 7,
-              decoration:
-                  BoxDecoration(color: color, shape: BoxShape.circle)),
-          const SizedBox(width: 5),
-          Text(suspended ? 'Suspended' : 'Active',
-              style: GoogleFonts.poppins(
-                  fontSize: 11, fontWeight: FontWeight.w600, color: color)),
-        ],
-      ),
-    );
   }
 
   Future<String> _adminId() async {

@@ -43,6 +43,38 @@ class CertificateService {
   static const statusDraft = 'draft';
   static const statusPublished = 'published';
 
+  /// The REAL database error from the most recent failed operation
+  /// (raw PostgREST/PostgreSQL text), cleared at the start of every
+  /// call. The Admin screens append this to failure messages so a
+  /// failed save shows the actual error instead of a generic hint.
+  static String lastError = '';
+
+  static String describeError(Object e) {
+    String code = '';
+    String message;
+    if (e is PostgrestException) {
+      code = e.code ?? '';
+      message = e.message;
+    } else {
+      message = e.toString();
+    }
+    if (code == '23505' || message.contains('duplicate key')) {
+      return 'A certificate already exists for this student, category '
+          'and position. ($message)';
+    }
+    if (code == 'PGRST205' ||
+        code == '42P01' ||
+        message.contains('Could not find the table') ||
+        message.contains('schema cache')) {
+      return 'The certificates table is missing in Supabase — run '
+          'supabase/certificates.sql once, then retry. ($message)';
+    }
+    if (code == '42501' || message.contains('row-level security')) {
+      return 'Supabase Row Level Security blocked the request. ($message)';
+    }
+    return code.isEmpty ? message : '[$code] $message';
+  }
+
   static String normalizeCategory(String? category) {
     final c = (category ?? '').trim().toLowerCase();
     if (c == categoryMemoryVerse ||
@@ -146,8 +178,14 @@ class CertificateService {
   // -- admin: create / edit / publish / delete ---------------------------------
 
   /// Creates a DRAFT after re-verifying eligibility against the LIVE
-  /// leaderboard. Returns the new row id, or '' when not eligible.
+  /// leaderboard. Returns the new row id on success, [notEligible] when
+  /// the student no longer holds [position], or [saveError] when the
+  /// database write itself failed (e.g. the `certificates` table from
+  /// `supabase/certificates.sql` has not been created yet).
   /// [certificateDate] defaults to today (`yyyy-MM-dd`).
+  static const notEligible = 'INELIGIBLE';
+  static const saveError = 'SAVE_ERROR';
+
   static Future<String> createDraft({
     required String studentId,
     required String studentName,
@@ -158,13 +196,14 @@ class CertificateService {
     required String adminId,
     String certificateDate = '',
   }) async {
+    lastError = '';
     final eligible = await verifyEligibility(
       studentId: studentId,
       section: section,
       category: category,
       position: position,
     );
-    if (!eligible) return '';
+    if (!eligible) return notEligible;
     try {
       final now = DateTime.now().toIso8601String();
       final created = await _client
@@ -185,34 +224,45 @@ class CertificateService {
           })
           .select('id')
           .single();
-      return (created['id'] ?? '').toString();
-    } catch (_) {
-      return '';
+      final id = (created['id'] ?? '').toString();
+      return id.isEmpty ? saveError : id;
+    } catch (e) {
+      lastError = describeError(e);
+      return saveError;
     }
   }
 
   /// Edits a DRAFT (position re-verified against the live board; date
-  /// editable). Published certificates are locked for historical
-  /// accuracy — unpublish to draft first.
-  static Future<bool> updateDraft({
+  /// editable). Returns 'ok', [notEligible], or [saveError]. Published
+  /// certificates are locked for historical accuracy — unpublish to
+  /// draft first.
+  static Future<String> updateDraft({
     required String certificateId,
     required int position,
     required String certificateDate,
   }) async {
+    lastError = '';
     try {
       final row = await _client
           .from(table)
           .select('student_id, section, category, status')
           .eq('id', certificateId.trim())
           .maybeSingle();
-      if (row == null || (row['status'] ?? '') != statusDraft) return false;
+      if (row == null) {
+        lastError = 'Certificate not found (it may have been deleted).';
+        return saveError;
+      }
+      if ((row['status'] ?? '') != statusDraft) {
+        lastError = 'Only draft certificates can be edited.';
+        return saveError;
+      }
       final eligible = await verifyEligibility(
         studentId: (row['student_id'] ?? '').toString(),
         section: (row['section'] ?? '').toString(),
         category: (row['category'] ?? '').toString(),
         position: position,
       );
-      if (!eligible) return false;
+      if (!eligible) return notEligible;
       await _client.from(table).update({
         'position': position,
         'certificate_date': certificateDate.trim().isEmpty
@@ -220,9 +270,10 @@ class CertificateService {
             : certificateDate.trim(),
         'updated_at': DateTime.now().toIso8601String(),
       }).eq('id', certificateId.trim());
-      return true;
-    } catch (_) {
-      return false;
+      return 'ok';
+    } catch (e) {
+      lastError = describeError(e);
+      return saveError;
     }
   }
 
@@ -230,13 +281,17 @@ class CertificateService {
   /// the student (+ section teachers). Only then does it become visible
   /// outside the Admin page (§4). Returns false when the row is missing.
   static Future<bool> publish(String certificateId) async {
+    lastError = '';
     try {
       final row = await _client
           .from(table)
           .select('*')
           .eq('id', certificateId.trim())
           .maybeSingle();
-      if (row == null) return false;
+      if (row == null) {
+        lastError = 'Certificate not found (it may have been deleted).';
+        return false;
+      }
       if ((row['status'] ?? '') == statusPublished) return true;
       await _client.from(table).update({
         'status': statusPublished,
@@ -255,7 +310,8 @@ class CertificateService {
         );
       } catch (_) {}
       return true;
-    } catch (_) {
+    } catch (e) {
+      lastError = describeError(e);
       return false;
     }
   }
@@ -263,6 +319,7 @@ class CertificateService {
   /// Sends a published certificate back to draft (hides it from student
   /// and teacher pages again). No notification is sent.
   static Future<bool> unpublish(String certificateId) async {
+    lastError = '';
     try {
       await _client.from(table).update({
         'status': statusDraft,
@@ -270,29 +327,34 @@ class CertificateService {
         'updated_at': DateTime.now().toIso8601String(),
       }).eq('id', certificateId.trim());
       return true;
-    } catch (_) {
+    } catch (e) {
+      lastError = describeError(e);
       return false;
     }
   }
 
   static Future<bool> delete(String certificateId) async {
+    lastError = '';
     try {
       await _client.from(table).delete().eq('id', certificateId.trim());
       return true;
-    } catch (_) {
+    } catch (e) {
+      lastError = describeError(e);
       return false;
     }
   }
 
   static Future<List<Map<String, dynamic>>> fetchAll() async {
+    lastError = '';
     try {
       final rows = await _client
           .from(table)
           .select('*')
           .order('created_at', ascending: false);
       return [for (final r in (rows as List)) Map<String, dynamic>.from(r as Map)];
-    } catch (_) {
-      return [];
+    } catch (e) {
+      lastError = describeError(e);
+      rethrow;
     }
   }
 
@@ -303,6 +365,7 @@ class CertificateService {
   static Future<List<Map<String, dynamic>>> publishedForStudent(
     String studentId,
   ) async {
+    lastError = '';
     final sid = studentId.trim();
     if (sid.isEmpty) return [];
     try {
@@ -313,8 +376,9 @@ class CertificateService {
           .eq('status', statusPublished)
           .order('created_at', ascending: false);
       return [for (final r in (rows as List)) Map<String, dynamic>.from(r as Map)];
-    } catch (_) {
-      return [];
+    } catch (e) {
+      lastError = describeError(e);
+      rethrow;
     }
   }
 
@@ -323,6 +387,7 @@ class CertificateService {
   static Future<List<Map<String, dynamic>>> publishedForSection(
     String section,
   ) async {
+    lastError = '';
     final sec = normalizeSection(section);
     if (sec.isEmpty) return [];
     try {
@@ -333,8 +398,9 @@ class CertificateService {
           .eq('status', statusPublished)
           .order('created_at', ascending: false);
       return [for (final r in (rows as List)) Map<String, dynamic>.from(r as Map)];
-    } catch (_) {
-      return [];
+    } catch (e) {
+      lastError = describeError(e);
+      rethrow;
     }
   }
 }

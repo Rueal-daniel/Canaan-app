@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/language_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 import 'alerts.dart';
 import 'complaints.dart';
@@ -12,6 +12,7 @@ import 'notice_board.dart';
 import 'school_gallery.dart';
 import 'student_update.dart';
 import 'update_link.dart';
+import 'weekly_teacher_rotation.dart';
 
 /// Admin Dashboard → Management.
 ///
@@ -23,48 +24,19 @@ class ManagementScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(
-          tr('nav_management'),
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(tr('nav_management')),
       body: LangBuilder(
         builder: (_) => SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              tr('hub_mgmt_options'),
-              style: GoogleFonts.poppins(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFF0D47A1),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              tr('hub_mgmt_sub'),
-              style: GoogleFonts.poppins(
-                fontSize: 13.5,
-                color: Colors.grey.shade600,
-              ),
+            AdminHeader(
+              icon: Icons.dashboard_rounded,
+              title: tr('hub_mgmt_options'),
+              subtitle: tr('hub_mgmt_sub'),
+              accent: Canaan.royal,
             ),
             const SizedBox(height: 16),
             FadeInSlide(
@@ -189,7 +161,7 @@ class ManagementScreen extends StatelessWidget {
               child: _OptionCard(
                 icon: Icons.notification_important_rounded,
                 title: tr('nav_alerts'),
-                subtitle: 'Publish 24-hour alerts for teachers & students',
+                subtitle: tr('mgmt_alerts_sub'),
                 gradient: const LinearGradient(
                   colors: [Color(0xFF7C2D12), Color(0xFFB45309)],
                 ),
@@ -209,7 +181,7 @@ class ManagementScreen extends StatelessWidget {
               child: _OptionCard(
                 icon: Icons.report_problem_rounded,
                 title: tr('nav_complaint'),
-                subtitle: 'Review problem reports from teachers & students',
+                subtitle: tr('mgmt_complaints_sub'),
                 gradient: const LinearGradient(
                   colors: [Color(0xFFB91C1C), Color(0xFFEF4444)],
                 ),
@@ -219,17 +191,17 @@ class ManagementScreen extends StatelessWidget {
                     SlidePageRoute(
                         page: AdminComplaintsPage(
                             adminName: adminName)),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
             const SizedBox(height: 12),
             FadeInSlide(
               index: 8,
               child: _OptionCard(
                 icon: Icons.link_rounded,
                 title: tr('nav_update_link'),
-                subtitle: 'Publish app updates with APK download link',
+                subtitle: tr('mgmt_update_link_sub'),
                 gradient: const LinearGradient(
                   colors: [Color(0xFF0B2A5B), Color(0xFF1565C0)],
                 ),
@@ -238,6 +210,26 @@ class ManagementScreen extends StatelessWidget {
                     context,
                     SlidePageRoute(
                         page: AdminUpdateLinkPage(
+                            adminName: adminName)),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            FadeInSlide(
+              index: 9,
+              child: _OptionCard(
+                icon: Icons.event_repeat_rounded,
+                title: tr('opt_weekly_rotation'),
+                subtitle: tr('opt_weekly_rotation_sub'),
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF7B1FA2), Color(0xFFAB47BC)],
+                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    SlidePageRoute(
+                        page: WeeklyTeacherRotationPage(
                             adminName: adminName)),
                   );
                 },
@@ -268,70 +260,48 @@ class _OptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return AdminCard(
       onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 15,
-              offset: const Offset(0, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      radius: 18,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Canaan.royal.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
             ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: gradient,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Icon(icon, color: Colors.white, size: 30),
+            child: Icon(icon, color: Canaan.royal, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.semi(15.5, color: Canaan.ink),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.text(12.5, color: Canaan.muted),
+                ),
+              ],
             ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.poppins(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1A1A2E),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      color: Colors.grey.shade500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              color: Colors.grey.shade400,
-              size: 18,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(
+            Icons.arrow_forward_ios_rounded,
+            color: Canaan.muted,
+            size: 17,
+          ),
+        ],
       ),
     );
   }

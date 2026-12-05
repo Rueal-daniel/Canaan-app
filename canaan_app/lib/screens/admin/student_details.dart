@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/language_service.dart';
+import '../../widgets/admin_premium.dart';
+import '../../widgets/call_confirmation_popup.dart';
 import 'edit_student.dart';
 
 class StudentDetails extends StatefulWidget {
@@ -12,7 +15,8 @@ class StudentDetails extends StatefulWidget {
   State<StudentDetails> createState() => _StudentDetailsState();
 }
 
-class _StudentDetailsState extends State<StudentDetails> with SingleTickerProviderStateMixin {
+class _StudentDetailsState extends State<StudentDetails>
+    with SingleTickerProviderStateMixin {
   final _client = Supabase.instance.client;
   late TabController _tabController;
   final _searchController = TextEditingController();
@@ -20,22 +24,32 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
   List<Map<String, dynamic>> _allStudents = [];
   String _searchQuery = '';
   bool _isLoading = true;
+  bool _loadFailed = false;
+  int _lastTabIndex = 0;
+
+  static const _sections = ['sub-junior', 'junior', 'senior'];
 
   @override
   void initState() {
     super.initState();
-    // If locked to a single section, we only need 1 tab slot.
     _tabController = TabController(
       length: widget.lockedSection != null ? 1 : 3,
       vsync: this,
     );
-    // Pre-select the locked section tab index for the full 3-tab mode
-    // (handled in build when lockedSection == null).
+    _tabController.addListener(_onTabChanged);
     _fetchStudents();
+  }
+
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index == _lastTabIndex) return;
+    _lastTabIndex = _tabController.index;
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -49,23 +63,36 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
         setState(() {
           _allStudents = List<Map<String, dynamic>>.from(data);
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
   List<Map<String, dynamic>> _filterBySection(String section) {
+    final q = _searchQuery.toLowerCase();
+    final want = section;
     return _allStudents.where((s) {
-      final matchesSection = s['section'] == section;
-      if (_searchQuery.isEmpty) return matchesSection;
-      final q = _searchQuery.toLowerCase();
+      final sec = (s['section'] ?? '').toString().trim().toLowerCase();
+      if (sec.isNotEmpty && sec != want) {
+        return false;
+      }
+      if (q.isEmpty) return true;
       final name = (s['full_name'] ?? '').toString().toLowerCase();
       final email = (s['email'] ?? '').toString().toLowerCase();
       final phone = (s['phone'] ?? '').toString().toLowerCase();
       final username = (s['username'] ?? '').toString().toLowerCase();
-      return matchesSection && (name.contains(q) || email.contains(q) || phone.contains(q) || username.contains(q));
+      return name.contains(q) ||
+          email.contains(q) ||
+          phone.contains(q) ||
+          username.contains(q);
     }).toList();
   }
 
@@ -73,6 +100,7 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -81,66 +109,96 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
         minChildSize: 0.5,
         maxChildSize: 0.95,
         expand: false,
-        builder: (ctx, scrollController) => SingleChildScrollView(
-          controller: scrollController,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
+        builder: (ctx, scrollController) => Container(
+          decoration: const BoxDecoration(
+            color: Canaan.bg,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Canaan.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Center(
-                child: CircleAvatar(
-                  radius: 36,
-                  backgroundColor: const Color(0xFF5C6BC0).withValues(alpha: 0.1),
-                  backgroundImage: s['photo_url'] != null && (s['photo_url'] as String).isNotEmpty
-                      ? NetworkImage('https://pjytoxyddfrsrkzappbb.supabase.co/storage/v1/object/public/student-photos/${s['photo_url']}')
-                      : null,
-                  child: s['photo_url'] == null || (s['photo_url'] as String).isEmpty
-                      ? Text(
-                          _getInitials(s['full_name'] ?? ''),
-                          style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.w600, color: const Color(0xFF5C6BC0)),
-                        )
-                      : null,
+                const SizedBox(height: 16),
+                AdminCard(
+                  child: Column(
+                    children: [
+                      PersonAvatar(
+                        name: (s['full_name'] ?? '').toString(),
+                        photoUrl: s['photo_url'] != null &&
+                                (s['photo_url'] as String).isNotEmpty
+                            ? 'https://pjytoxyddfrsrkzappbb.supabase.co/storage/v1/object/public/student-photos/${s['photo_url']}'
+                            : '',
+                        radius: 36,
+                        color: Canaan.royal,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        s['full_name'] ?? '',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: Canaan.title(20),
+                      ),
+                      const SizedBox(height: 6),
+                      Center(child: _sectionBadge(s['section'] ?? '')),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: Text(
-                  s['full_name'] ?? '',
-                  style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold),
+                const SizedBox(height: 14),
+                SectionTitle(tr('lbl_student_details')),
+                const SizedBox(height: 10),
+                AdminCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Column(
+                    children: [
+                      _detailRow(tr('lbl_email'), s['email'] ?? ''),
+                      _phoneRow(tr('lbl_phone'), s['phone'] ?? ''),
+                      _detailRow(tr('lbl_age'), '${s['age'] ?? ''}'),
+                      _detailRow(tr('lbl_username'), s['username'] ?? ''),
+                      _detailRow(tr('lbl_status'), s['status'] ?? 'active'),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Center(child: _sectionBadge(s['section'] ?? '')),
-              const SizedBox(height: 24),
-              _detailRow('Email', s['email'] ?? ''),
-              _detailRow('Phone', s['phone'] ?? ''),
-              _detailRow('Age', '${s['age'] ?? ''}'),
-              _detailRow('Username', s['username'] ?? ''),
-              _detailRow('Status', s['status'] ?? 'active'),
-              const Divider(height: 32),
-              Text('Parent Information', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF1A1A2E))),
-              const SizedBox(height: 12),
-              _detailRow('Father Name', s['father_name'] ?? ''),
-              _detailRow('Father Phone', s['father_phone'] ?? ''),
-              _detailRow('Mother Name', s['mother_name'] ?? ''),
-              _detailRow('Mother Phone', s['mother_phone'] ?? ''),
-              _detailRow('Guardian Phone', s['guardian_phone'] ?? ''),
-              const Divider(height: 32),
-              Text('Other Details', style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF1A1A2E))),
-              const SizedBox(height: 12),
-              _detailRow('Teacher', s['teacher_name'] ?? ''),
-            ],
+                const SizedBox(height: 14),
+                SectionTitle(tr('lbl_parent_info')),
+                const SizedBox(height: 10),
+                AdminCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Column(
+                    children: [
+                      _detailRow(tr('lbl_father_name'), s['father_name'] ?? ''),
+                      _phoneRow(tr('lbl_father_phone'), s['father_phone'] ?? ''),
+                      _detailRow(tr('lbl_mother_name'), s['mother_name'] ?? ''),
+                      _phoneRow(tr('lbl_mother_phone'), s['mother_phone'] ?? ''),
+                      _phoneRow(tr('lbl_guardian_phone'), s['guardian_phone'] ?? ''),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SectionTitle(tr('lbl_other_details')),
+                const SizedBox(height: 10),
+                AdminCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Column(
+                    children: [
+                      _detailRow(tr('lbl_teacher'), s['teacher_name'] ?? ''),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -149,69 +207,82 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
 
   Widget _detailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
             width: 120,
-            child: Text(label, style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade500)),
+            child: Text(label, style: Canaan.meta(13)),
           ),
           Expanded(
-            child: Text(value, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+            child: Text(value, style: Canaan.semi(13)),
           ),
         ],
       ),
     );
   }
 
-  void _deleteStudent(Map<String, dynamic> student) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Delete Student', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-        content: Text(
-          'Are you sure you want to delete ${student['full_name']}?',
-          style: GoogleFonts.poppins(fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: GoogleFonts.poppins(color: Colors.grey.shade600)),
+  Widget _phoneRow(String label, String value) {
+    final hasNumber = value.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(label, style: Canaan.meta(13)),
           ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await _client.from('students').delete().eq('id', student['id']);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('${student['full_name']} deleted', style: GoogleFonts.poppins()),
-                    backgroundColor: Colors.red,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                );
-                _fetchStudents();
-              } catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Error deleting student', style: GoogleFonts.poppins()),
-                    backgroundColor: Colors.red,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                );
-              }
-            },
-            child: Text('Delete', style: GoogleFonts.poppins(color: Colors.red, fontWeight: FontWeight.w600)),
+          Expanded(
+            child: hasNumber
+                ? InkWell(
+                    onTap: () =>
+                        showCallConfirmationPopup(context, phoneNumber: value),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.phone_rounded,
+                              size: 16, color: Canaan.royal),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(value,
+                                style: Canaan.semi(13,
+                                    color: Canaan.royal),
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : Text(value, style: Canaan.semi(13)),
           ),
         ],
       ),
     );
+  }
+
+  void _deleteStudent(Map<String, dynamic> student) async {
+    final yes = await showAdminConfirm(
+      context,
+      title: tr('del_student_title'),
+      message: trp('del_confirm_msg', {'name': student['full_name'] ?? ''}),
+      confirmLabel: tr('c_delete'),
+      danger: true,
+    );
+    if (yes != true) return;
+    try {
+      await _client.from('students').delete().eq('id', student['id']);
+      if (!mounted) return;
+      adminSnack(context, '${student['full_name']} ${tr('lbl_student_deleted')}', Canaan.danger);
+      _fetchStudents();
+    } catch (e) {
+      if (!mounted) return;
+      adminSnack(context, tr('lbl_error_deleting_student'), Canaan.danger);
+    }
   }
 
   @override
@@ -220,14 +291,9 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
     final lockedLabel = _prettySection(widget.lockedSection);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1565C0),
-        title: Text(
-          isLocked ? '$lockedLabel Students' : 'Student Details',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        isLocked ? '$lockedLabel ${tr('dash_students')}' : tr('lbl_student_details'),
         bottom: isLocked
             ? null
             : TabBar(
@@ -235,66 +301,53 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
                 indicatorColor: Colors.white,
                 labelColor: Colors.white,
                 unselectedLabelColor: Colors.white70,
-                labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
-                tabs: const [
-                  Tab(text: 'Sub Junior'),
-                  Tab(text: 'Junior'),
-                  Tab(text: 'Senior'),
+                labelStyle:
+                    GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
+                tabs: [
+                  Tab(text: tr('sec_sub_full')),
+                  Tab(text: tr('sec_jun_full')),
+                  Tab(text: tr('sec_sen_full')),
                 ],
               ),
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: TextField(
+            child: AdminSearchBar(
               controller: _searchController,
+              hint: isLocked ? trp('search_student_name', {}) : tr('search_students'),
               onChanged: (v) => setState(() => _searchQuery = v),
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: isLocked ? 'Search $lockedLabel students...' : 'Search students...',
-                hintStyle: GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 14),
-                prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF1565C0)),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 20),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: Colors.grey.shade200),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Color(0xFF1565C0), width: 2),
-                ),
-              ),
+              onClear: _searchQuery.isNotEmpty
+                  ? () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    }
+                  : null,
             ),
           ),
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFF1565C0)))
-                : isLocked
-                    ? _buildStudentList(_filterBySection(widget.lockedSection!))
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildStudentList(_filterBySection('sub-junior')),
-                          _buildStudentList(_filterBySection('junior')),
-                          _buildStudentList(_filterBySection('senior')),
-                        ],
-                      ),
+                ? const AdminLoading()
+                : _loadFailed && _allStudents.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: AdminErrorState(
+                          message: tr('lbl_could_not_load_students'),
+                          onRetry: _fetchStudents,
+                        ),
+                      )
+                    : isLocked
+                        ? _buildStudentList(_filterBySection(widget.lockedSection!))
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildStudentList(_filterBySection(_sections[0])),
+                              _buildStudentList(_filterBySection(_sections[1])),
+                              _buildStudentList(_filterBySection(_sections[2])),
+                            ],
+                          ),
           ),
         ],
       ),
@@ -303,23 +356,18 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
 
   String _prettySection(String? section) {
     if (section == null || section.isEmpty) return '';
-    if (section == 'sub-junior') return 'Sub Junior';
+    if (section == 'sub-junior') return tr('sec_sub_full');
     return section[0].toUpperCase() + section.substring(1);
   }
 
   Widget _buildStudentList(List<Map<String, dynamic>> students) {
     if (students.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.school_rounded, size: 64, color: Colors.grey.shade300),
-            const SizedBox(height: 16),
-            Text(
-              'No students found in this section.',
-              style: GoogleFonts.poppins(fontSize: 15, color: Colors.grey.shade500),
-            ),
-          ],
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: AdminEmpty(
+          icon: Icons.school_rounded,
+          title: tr('lbl_no_students_found'),
         ),
       );
     }
@@ -329,91 +377,51 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
       itemCount: students.length,
       itemBuilder: (context, index) {
         final s = students[index];
-        final isActive = (s['status'] ?? 'active') == 'active';
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: const Color(0xFF5C6BC0).withValues(alpha: 0.1),
-                backgroundImage: s['photo_url'] != null && (s['photo_url'] as String).isNotEmpty
-                    ? NetworkImage('https://pjytoxyddfrsrkzappbb.supabase.co/storage/v1/object/public/student-photos/${s['photo_url']}')
-                    : null,
-                child: s['photo_url'] == null || (s['photo_url'] as String).isEmpty
-                    ? Text(
-                        _getInitials(s['full_name'] ?? ''),
-                        style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, color: const Color(0xFF5C6BC0)),
-                      )
-                    : null,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s['full_name'] ?? '',
-                      style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: PersonTile(
+            name: (s['full_name'] ?? '').toString(),
+            photoUrl: s['photo_url'] != null &&
+                    (s['photo_url'] as String).isNotEmpty
+                ? 'https://pjytoxyddfrsrkzappbb.supabase.co/storage/v1/object/public/student-photos/${s['photo_url']}'
+                : '',
+            avatarColor: Canaan.royal,
+            meta: [tileMeta((s['username'] ?? '').toString())],
+            pills: [_sectionBadge((s['section'] ?? '').toString())],
+            onTap: () => _showStudentDetails(s),
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!widget.readOnly) ...[
+                    IconButton(
+                      icon: const Icon(Icons.edit_rounded,
+                          color: Canaan.royal, size: 20),
+                      tooltip: tr('c_edit'),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => EditStudent(student: s),
+                          ),
+                        );
+                      },
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      s['username'] ?? '',
-                      style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey.shade500),
+                    IconButton(
+                      icon: const Icon(Icons.delete_rounded,
+                          color: Canaan.danger, size: 20),
+                      tooltip: tr('c_delete'),
+                      onPressed: () => _deleteStudent(s),
                     ),
                   ],
-                ),
+                ],
               ),
-              _statusBadge(isActive),
-              const SizedBox(width: 8),
-              IconButton(
-                icon: Icon(Icons.visibility_rounded, color: Colors.grey.shade500, size: 20),
-                tooltip: 'View Details',
-                onPressed: () => _showStudentDetails(s),
-              ),
-              if (!widget.readOnly) ...[
-                IconButton(
-                  icon: const Icon(Icons.edit_rounded, color: Color(0xFF1565C0), size: 20),
-                  tooltip: 'Edit',
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => EditStudent(student: s)),
-                    );
-                    _fetchStudents();
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_rounded, color: Colors.red, size: 20),
-                  tooltip: 'Delete',
-                  onPressed: () => _deleteStudent(s),
-                ),
-              ],
-            ],
+            ),
           ),
         );
       },
     );
-  }
-
-  String _getInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
   }
 
   Widget _sectionBadge(String section) {
@@ -421,46 +429,21 @@ class _StudentDetailsState extends State<StudentDetails> with SingleTickerProvid
     String label;
     switch (section) {
       case 'sub-junior':
-        color = const Color(0xFF7B1FA2);
-        label = 'Sub Jr';
+        color = Canaan.purple;
+        label = tr('sec_sub_jr');
         break;
       case 'junior':
-        color = const Color(0xFF1565C0);
-        label = 'Jun';
+        color = Canaan.royal;
+        label = tr('sec_jun_short');
         break;
       case 'senior':
-        color = const Color(0xFF43A047);
-        label = 'Sen';
+        color = Canaan.teal;
+        label = tr('sec_sen_short');
         break;
       default:
-        color = Colors.grey;
-        label = section;
+        color = Canaan.muted;
+        label = section.isEmpty ? '—' : section;
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(label, style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.w600, color: color)),
-    );
-  }
-
-  Widget _statusBadge(bool isActive) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: (isActive ? Colors.green : Colors.red).withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        isActive ? 'Active' : 'Inactive',
-        style: GoogleFonts.poppins(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: isActive ? Colors.green : Colors.red,
-        ),
-      ),
-    );
+    return StatusPill(text: label, color: color);
   }
 }

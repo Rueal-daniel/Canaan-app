@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Students → Student Photo.
 ///
@@ -36,7 +37,6 @@ class _StdPhotoState extends State<StdPhoto>
   String _searchQuery = '';
   bool _isLoading = true;
   String? _busyStudentId;
-  int _imgTick = 0;
   final Set<String> _brokenPaths = {};
 
   @override
@@ -65,7 +65,6 @@ class _StdPhotoState extends State<StdPhoto>
           _allStudents = List<Map<String, dynamic>>.from(data);
           _isLoading = false;
           _brokenPaths.clear();
-          _imgTick = DateTime.now().millisecondsSinceEpoch;
         });
       }
     } catch (e) {
@@ -79,18 +78,11 @@ class _StdPhotoState extends State<StdPhoto>
     return section[0].toUpperCase() + section.substring(1);
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
-  }
-
   String _photoPath(Map<String, dynamic> s) =>
       (s['photo_url'] ?? '').toString().trim();
 
   String _publicUrl(String path) =>
-      '${_client.storage.from(_bucket).getPublicUrl(path)}?t=$_imgTick';
+      _client.storage.from(_bucket).getPublicUrl(path);
 
   String _mime(String ext) {
     switch (ext) {
@@ -130,15 +122,7 @@ class _StdPhotoState extends State<StdPhoto>
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   /// Mobile (Android/iOS) → photo gallery.
@@ -172,17 +156,17 @@ class _StdPhotoState extends State<StdPhoto>
         pickedBytes = await file.readAsBytes();
       }
     } catch (e) {
-      _snack('Could not open picker: $e', Colors.red);
+      _snack('Could not open picker: $e', Canaan.danger);
       return;
     }
 
     final rawBytes = pickedBytes;
     if (!_allowedExts.contains(ext)) {
-      _snack('Please choose a JPG, PNG or WEBP image.', Colors.orange);
+      _snack('Please choose a JPG, PNG or WEBP image.', Canaan.warning);
       return;
     }
     if (rawBytes.isEmpty) {
-      _snack('Could not read the selected image.', Colors.red);
+      _snack('Could not read the selected image.', Canaan.danger);
       return;
     }
     // Auto-crop to a small square avatar (512px JPG).
@@ -190,12 +174,12 @@ class _StdPhotoState extends State<StdPhoto>
     try {
       final avatar = _makeAvatar(rawBytes);
       if (avatar == null) {
-        _snack('This file is not a readable image.', Colors.red);
+        _snack('This file is not a readable image.', Canaan.danger);
         return;
       }
       bytes = avatar;
     } catch (e) {
-      _snack('Could not process the selected image.', Colors.red);
+      _snack('Could not process the selected image.', Canaan.danger);
       return;
     }
     if (!mounted) return;
@@ -212,6 +196,7 @@ class _StdPhotoState extends State<StdPhoto>
         builder: (ctx, setDialogState) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: Colors.white,
           title: Text('Upload Photo',
               style: GoogleFonts.poppins(
                   fontWeight: FontWeight.w700, fontSize: 17)),
@@ -230,6 +215,8 @@ class _StdPhotoState extends State<StdPhoto>
               ),
               const SizedBox(height: 12),
               Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
                       fontSize: 15, fontWeight: FontWeight.w600)),
             ],
@@ -239,7 +226,7 @@ class _StdPhotoState extends State<StdPhoto>
               onPressed: uploading ? null : () => Navigator.pop(ctx),
               child: Text('Cancel',
                   style:
-                      GoogleFonts.poppins(color: Colors.grey.shade600)),
+                      GoogleFonts.poppins(color: Canaan.muted)),
             ),
             ElevatedButton(
               onPressed: uploading
@@ -251,11 +238,11 @@ class _StdPhotoState extends State<StdPhoto>
                       Navigator.pop(ctx);
                       if (ok && mounted) {
                         _snack('Profile photo updated.',
-                            Colors.green);
+                            Canaan.teal);
                       }
                     },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
+                backgroundColor: Canaan.royal,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
@@ -306,50 +293,23 @@ class _StdPhotoState extends State<StdPhoto>
     } catch (e) {
       _snack(
           'Upload failed: $e (check the student-photos bucket policies)',
-          Colors.red);
+          Canaan.danger);
       return false;
     } finally {
       if (mounted) setState(() => _busyStudentId = null);
     }
   }
 
-  void _confirmRemove(Map<String, dynamic> s) {
-    final name = (s['full_name'] ?? '').toString();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Remove Profile Photo?',
-            style:
-                GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text(
-          "Are you sure you want to remove this student's profile photo?",
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _removePhoto(s, name);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Remove Photo',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+  void _confirmRemove(Map<String, dynamic> s) async {
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Remove Profile Photo?',
+      message: "Are you sure you want to remove this student's profile photo?",
+      confirmLabel: 'Remove Photo',
+      danger: true,
     );
+    if (yes != true) return;
+    await _removePhoto(s, (s['full_name'] ?? '').toString());
   }
 
   Future<void> _removePhoto(Map<String, dynamic> s, String name) async {
@@ -366,9 +326,9 @@ class _StdPhotoState extends State<StdPhoto>
         } catch (_) {}
       }
       await _fetchStudents();
-      _snack('Photo removed. Showing initials again.', Colors.green);
+      _snack('Photo removed. Showing initials again.', Canaan.teal);
     } catch (e) {
-      _snack('Could not remove photo. Please try again.', Colors.red);
+      _snack('Could not remove photo. Please try again.', Canaan.danger);
     } finally {
       if (mounted) setState(() => _busyStudentId = null);
     }
@@ -377,22 +337,9 @@ class _StdPhotoState extends State<StdPhoto>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Student Photos',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        'Student Photos',
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,
@@ -410,55 +357,32 @@ class _StdPhotoState extends State<StdPhoto>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Text('Manage profile photos for students.',
-                style: GoogleFonts.poppins(
-                    fontSize: 13.5, color: Colors.grey.shade600)),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
+            child: AdminHeader(
+              icon: Icons.photo_library_rounded,
+              title: 'Student Photos',
+              subtitle: 'Manage profile photos for students.',
+              accent: Canaan.royal,
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-            child: TextField(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+            child: AdminSearchBar(
               controller: _searchController,
+              hint: 'Search student',
               onChanged: (v) => setState(() => _searchQuery = v),
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Search student',
-                hintStyle: GoogleFonts.poppins(
-                    color: Colors.grey.shade400, fontSize: 14),
-                prefixIcon: const Icon(Icons.search_rounded,
-                    color: Color(0xFF1565C0)),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 20),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20, vertical: 16),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200)),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF1565C0), width: 2)),
-              ),
+              onClear: _searchQuery.isNotEmpty
+                  ? () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    }
+                  : null,
             ),
           ),
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFF1565C0)))
+                ? const AdminLoading()
                 : TabBarView(
                     controller: _tabController,
                     children: [
@@ -476,17 +400,11 @@ class _StdPhotoState extends State<StdPhoto>
   Widget _photoGrid(String section) {
     final items = _visibleFor(section);
     if (items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.photo_library_outlined,
-                size: 64, color: Colors.grey.shade300),
-            const SizedBox(height: 16),
-            Text('No students found in this section.',
-                style: GoogleFonts.poppins(
-                    fontSize: 15, color: Colors.grey.shade500)),
-          ],
+      return const SingleChildScrollView(
+        padding: EdgeInsets.all(20),
+        child: AdminEmpty(
+          icon: Icons.photo_library_outlined,
+          title: 'No students found in this section.',
         ),
       );
     }
@@ -511,42 +429,48 @@ class _StdPhotoState extends State<StdPhoto>
     final photoBroken = _brokenPaths.contains(path);
     final showPhoto = hasPhoto && !photoBroken;
     final busy = _busyStudentId == studentId;
-    return Container(
+    final photoUrl = showPhoto ? _publicUrl(path) : '';
+    return AdminCard(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 3)),
-        ],
-      ),
       child: Column(
         children: [
           Stack(
             children: [
-              CircleAvatar(
-                radius: 38,
-                backgroundColor:
-                    const Color(0xFF5C6BC0).withValues(alpha: 0.1),
-                backgroundImage:
-                    showPhoto ? NetworkImage(_publicUrl(path)) : null,
-                onBackgroundImageError: showPhoto
-                    ? (_, _) {
-                        _brokenPaths.add(path);
-                        if (mounted) setState(() {});
-                      }
+              GestureDetector(
+                // Broken image (saved path won't load, e.g. bucket not
+                // public): tap the avatar to retry loading it — useful
+                // right after fixing bucket policies, no refresh needed.
+                onTap: (hasPhoto && photoBroken)
+                    ? () => setState(() {
+                          _brokenPaths.remove(path);
+                        })
                     : null,
-                child: !showPhoto
-                    ? Text(_initials(name),
-                        style: GoogleFonts.poppins(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF5C6BC0)))
-                    : null,
+                child: PersonAvatar(
+                  name: name,
+                  photoUrl: photoUrl,
+                  radius: 38,
+                  color: Canaan.royal,
+                  onError: () {
+                    setState(() {
+                      _brokenPaths.add(path);
+                    });
+                  },
+                ),
               ),
+              if (hasPhoto && photoBroken)
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: const BoxDecoration(
+                      color: Canaan.warning,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.refresh_rounded,
+                        color: Colors.white, size: 14),
+                  ),
+                ),
               if (hasPhoto)
                 Positioned(
                   right: 0,
@@ -556,7 +480,7 @@ class _StdPhotoState extends State<StdPhoto>
                     child: Container(
                       padding: const EdgeInsets.all(5),
                       decoration: const BoxDecoration(
-                        color: Color(0xFFEF4444),
+                        color: Canaan.danger,
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.close_rounded,
@@ -571,12 +495,12 @@ class _StdPhotoState extends State<StdPhoto>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 14, fontWeight: FontWeight.w600)),
+              style: Canaan.semi(14)),
           const SizedBox(height: 2),
           Text(_prettySection((s['section'] ?? '').toString()),
-              style: GoogleFonts.poppins(
-                  fontSize: 12, color: Colors.grey.shade500)),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Canaan.meta(12)),
           const Spacer(),
           SizedBox(
             width: double.infinity,
@@ -584,10 +508,10 @@ class _StdPhotoState extends State<StdPhoto>
             child: ElevatedButton(
               onPressed: busy ? null : () => _pickPhoto(s),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
+                backgroundColor: Canaan.royal,
                 foregroundColor: Colors.white,
                 disabledBackgroundColor:
-                    const Color(0xFF1565C0).withValues(alpha: 0.5),
+                    Canaan.royal.withValues(alpha: 0.5),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
                 elevation: 0,

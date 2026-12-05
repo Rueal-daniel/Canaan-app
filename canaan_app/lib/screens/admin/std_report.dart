@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/attendance_report_service.dart';
 import '../../services/session_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Students → Student Attendance Reports.
 ///
@@ -59,14 +60,7 @@ class _StdReportState extends State<StdReport> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not load reports.', style: GoogleFonts.poppins()),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
+        adminSnack(context, 'Could not load reports.', Canaan.danger);
       }
     }
   }
@@ -103,33 +97,26 @@ class _StdReportState extends State<StdReport> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Student Attendance Reports',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Student Attendance Reports'),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF1565C0)))
+          ? const AdminLoading()
           : RefreshIndicator(
               onRefresh: _fetch,
-              color: const Color(0xFF1565C0),
+              color: Canaan.royal,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const AdminHeader(
+                      icon: Icons.fact_check_rounded,
+                      title: 'Student Attendance Reports',
+                      subtitle: 'Review reports sent by teachers.',
+                      accent: Canaan.royal,
+                    ),
+                    const SizedBox(height: 14),
                     _summaryGrid(),
                     const SizedBox(height: 16),
                     _filterChips(),
@@ -144,14 +131,26 @@ class _StdReportState extends State<StdReport> {
 
   Widget _summaryGrid() {
     final cards = [
-      _miniStat('Pending Reports', '${_count(AttendanceReportService.pending)}',
-          Icons.hourglass_top_rounded, const Color(0xFFF59E0B)),
-      _miniStat('Approved Reports', '${_count(AttendanceReportService.approved)}',
-          Icons.verified_rounded, const Color(0xFF22C55E)),
-      _miniStat('Rejected Reports', '${_count(AttendanceReportService.rejected)}',
-          Icons.cancel_rounded, const Color(0xFFEF4444)),
-      _miniStat('Total Reports', '${_reports.length}',
-          Icons.folder_rounded, const Color(0xFF6366F1)),
+      StatCard(
+          label: 'Pending Reports',
+          value: '${_count(AttendanceReportService.pending)}',
+          icon: Icons.hourglass_top_rounded,
+          color: Canaan.warning),
+      StatCard(
+          label: 'Approved Reports',
+          value: '${_count(AttendanceReportService.approved)}',
+          icon: Icons.verified_rounded,
+          color: Canaan.teal),
+      StatCard(
+          label: 'Rejected Reports',
+          value: '${_count(AttendanceReportService.rejected)}',
+          icon: Icons.cancel_rounded,
+          color: Canaan.danger),
+      StatCard(
+          label: 'Total Reports',
+          value: '${_reports.length}',
+          icon: Icons.folder_rounded,
+          color: Canaan.violet),
     ];
     return GridView.builder(
       shrinkWrap: true,
@@ -160,48 +159,10 @@ class _StdReportState extends State<StdReport> {
         crossAxisCount: 2,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        mainAxisExtent: 112,
+        mainAxisExtent: 132,
       ),
       itemCount: cards.length,
       itemBuilder: (_, i) => cards[i],
-    );
-  }
-
-  Widget _miniStat(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 16, offset: const Offset(0, 6)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(value,
-                  style: GoogleFonts.poppins(
-                      fontSize: 24, fontWeight: FontWeight.w800, color: const Color(0xFF111827), height: 1)),
-              Flexible(
-                child: Text(label,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w500, color: const Color(0xFF6B7280))),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
@@ -220,11 +181,12 @@ class _StdReportState extends State<StdReport> {
             label: Text(label, style: GoogleFonts.poppins(fontSize: 12.5, fontWeight: FontWeight.w600)),
             selected: _filter == value,
             onSelected: (_) => setState(() => _filter = value),
-            selectedColor: const Color(0xFF1565C0),
+            selectedColor: Canaan.navy,
             labelStyle: GoogleFonts.poppins(
-                color: _filter == value ? Colors.white : const Color(0xFF374151)),
+                color: _filter == value ? Colors.white : Canaan.body),
             backgroundColor: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            side: const BorderSide(color: Canaan.border),
           ),
       ],
     );
@@ -233,18 +195,9 @@ class _StdReportState extends State<StdReport> {
   Widget _reportList() {
     final items = _filtered;
     if (items.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 40),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(
-          children: [
-            Icon(Icons.folder_off_rounded, size: 52, color: Colors.grey.shade300),
-            const SizedBox(height: 12),
-            Text('No reports found.',
-                style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade500)),
-          ],
-        ),
+      return const AdminEmpty(
+        icon: Icons.folder_off_rounded,
+        title: 'No reports found.',
       );
     }
     return ListView.separated(
@@ -256,15 +209,7 @@ class _StdReportState extends State<StdReport> {
         final r = items[i];
         final status = AttendanceReportService.norm(r['status']?.toString());
         final color = AttendanceReportService.color(status);
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 2)),
-            ],
-          ),
+        return AdminCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -272,60 +217,41 @@ class _StdReportState extends State<StdReport> {
                 children: [
                   Expanded(
                     child: Text(_prettyDate((r['date'] ?? '').toString()),
-                        style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: const Color(0xFF111827))),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Canaan.semi(14)),
                   ),
-                  _statusPill(status, color),
+                  StatusPill(
+                      text: AttendanceReportService.label(status),
+                      color: color),
                 ],
               ),
               const SizedBox(height: 6),
               Text('${r['teacher_name'] ?? ''} • ${_prettySection(r['section']?.toString())}',
-                  style: GoogleFonts.poppins(fontSize: 12.5, color: Colors.grey.shade600)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.meta(12.5)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _countChip('Total ${r['total_students'] ?? 0}', const Color(0xFF6366F1)),
-                  _countChip('Present ${r['present_count'] ?? 0}', const Color(0xFF22C55E)),
-                  _countChip('Absent ${r['absent_count'] ?? 0}', const Color(0xFFEF4444)),
-                  _countChip('Late ${r['late_count'] ?? 0}', const Color(0xFFF59E0B)),
+                  StatusPill(text: 'Total ${r['total_students'] ?? 0}', color: Canaan.violet),
+                  StatusPill(text: 'Present ${r['present_count'] ?? 0}', color: Canaan.teal),
+                  StatusPill(text: 'Absent ${r['absent_count'] ?? 0}', color: Canaan.danger),
+                  StatusPill(text: 'Late ${r['late_count'] ?? 0}', color: Canaan.warning),
                 ],
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: OutlinedButton(
-                  onPressed: () => _viewReport(r),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF1565C0),
-                    side: const BorderSide(color: Color(0xFF1565C0)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text('View', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                ),
+              AdminOutlineButton(
+                label: 'View',
+                icon: Icons.visibility_rounded,
+                onPressed: () => _viewReport(r),
               ),
             ],
           ),
         );
       },
-    );
-  }
-
-  Widget _countChip(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-    );
-  }
-
-  Widget _statusPill(String status, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-      child: Text(AttendanceReportService.label(status),
-          style: GoogleFonts.poppins(fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
     );
   }
 
@@ -341,6 +267,7 @@ class _StdReportState extends State<StdReport> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -349,161 +276,153 @@ class _StdReportState extends State<StdReport> {
         minChildSize: 0.5,
         maxChildSize: 0.95,
         expand: false,
-        builder: (ctx, scrollController) => SingleChildScrollView(
-          controller: scrollController,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Attendance Report',
-                        style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w800, color: const Color(0xFF111827))),
+        builder: (ctx, scrollController) => Container(
+          decoration: const BoxDecoration(
+            color: Canaan.bg,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SingleChildScrollView(
+            controller: scrollController,
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Canaan.border, borderRadius: BorderRadius.circular(2)),
                   ),
-                  _statusPill(status, color),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text('Date: ${_prettyDate((r['date'] ?? '').toString())}',
-                  style: GoogleFonts.poppins(fontSize: 13.5, color: const Color(0xFF374151))),
-              Text('Teacher: ${r['teacher_name'] ?? ''}',
-                  style: GoogleFonts.poppins(fontSize: 13.5, color: const Color(0xFF374151))),
-              Text('Section: $sectionLabel',
-                  style: GoogleFonts.poppins(fontSize: 13.5, color: const Color(0xFF374151))),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
                 ),
-                child: Column(
-                  children: [
-                    Text('Summary', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 10),
-                    _summaryRow('Total Students', '${r['total_students'] ?? 0}'),
-                    _summaryRow('Present', '${r['present_count'] ?? 0}'),
-                    _summaryRow('Absent', '${r['absent_count'] ?? 0}'),
-                    _summaryRow('Late', '${r['late_count'] ?? 0}'),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('Students (${students.length})',
-                  style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Table(
-                  columnWidths: const {
-                    0: FlexColumnWidth(2),
-                    1: FlexColumnWidth(1.2),
-                    2: FlexColumnWidth(1),
-                  },
-                  children: [
-                    TableRow(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                      ),
-                      children: [
-                        _cell('Student Name', header: true),
-                        _cell('Section', header: true),
-                        _cell('Status', header: true),
-                      ],
-                    ),
-                    for (final s in students)
-                      TableRow(
-                        children: [
-                          _cell((s is Map ? s['name'] : '').toString()),
-                          _cell(sectionLabel),
-                          _cellStatus(s is Map ? s['status']?.toString() : ''),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              if (status == AttendanceReportService.rejected && reason.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.25)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Rejected by Admin',
-                          style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w700, color: const Color(0xFFEF4444))),
-                      const SizedBox(height: 6),
-                      Text('Reason: "$reason"',
-                          style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF374151))),
-                    ],
-                  ),
-                ),
-              ],
-              if (status == AttendanceReportService.pending) ...[
-                const SizedBox(height: 20),
                 Row(
                   children: [
                     Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: ElevatedButton(
+                      child: Text('Attendance Report',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Canaan.title(20)),
+                    ),
+                    StatusPill(
+                        text: AttendanceReportService.label(status),
+                        color: color),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('Date: ${_prettyDate((r['date'] ?? '').toString())}',
+                    style: Canaan.text(13.5)),
+                Text('Teacher: ${r['teacher_name'] ?? ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.text(13.5)),
+                Text('Section: $sectionLabel',
+                    style: Canaan.text(13.5)),
+                const SizedBox(height: 16),
+                AdminCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Summary', style: Canaan.semi(14)),
+                      const SizedBox(height: 10),
+                      _summaryRow('Total Students', '${r['total_students'] ?? 0}'),
+                      _summaryRow('Present', '${r['present_count'] ?? 0}'),
+                      _summaryRow('Absent', '${r['absent_count'] ?? 0}'),
+                      _summaryRow('Late', '${r['late_count'] ?? 0}'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SectionTitle('Students (${students.length})'),
+                const SizedBox(height: 10),
+                AdminCard(
+                  padding: EdgeInsets.zero,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Table(
+                      columnWidths: const {
+                        0: FlexColumnWidth(2),
+                        1: FlexColumnWidth(1.2),
+                        2: FlexColumnWidth(1),
+                      },
+                      children: [
+                        TableRow(
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF8FAFC),
+                          ),
+                          children: [
+                            _cell('Student Name', header: true),
+                            _cell('Section', header: true),
+                            _cell('Status', header: true),
+                          ],
+                        ),
+                        for (final s in students)
+                          TableRow(
+                            children: [
+                              _cell((s is Map ? s['name'] : '').toString()),
+                              _cell(sectionLabel),
+                              _cellStatus(s is Map ? s['status']?.toString() : ''),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (status == AttendanceReportService.rejected && reason.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Canaan.dangerTint,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Canaan.danger.withValues(alpha: 0.25)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Rejected by Admin',
+                            style: Canaan.semi(14, color: Canaan.danger)),
+                        const SizedBox(height: 6),
+                        Text('Reason: "$reason"',
+                            style: Canaan.text(13)),
+                      ],
+                    ),
+                  ),
+                ],
+                if (status == AttendanceReportService.pending) ...[
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AdminPrimaryButton(
+                          label: 'Approve',
+                          icon: Icons.check_rounded,
+                          color: Canaan.teal,
                           onPressed: () {
                             Navigator.pop(ctx);
                             _confirmApprove(reportId);
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF22C55E),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            elevation: 0,
-                          ),
-                          child: Text('Approve', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: ElevatedButton(
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: AdminPrimaryButton(
+                          label: 'Reject',
+                          icon: Icons.close_rounded,
+                          color: Canaan.danger,
                           onPressed: () {
                             Navigator.pop(ctx);
                             _rejectDialog(reportId);
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFEF4444),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            elevation: 0,
-                          ),
-                          child: Text('Reject', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 16),
-            ],
+            ),
           ),
         ),
       ),
@@ -514,30 +433,23 @@ class _StdReportState extends State<StdReport> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Text(text,
-          style: GoogleFonts.poppins(
-              fontSize: 12.5,
-              fontWeight: header ? FontWeight.w700 : FontWeight.w500,
-              color: header ? const Color(0xFF6B7280) : const Color(0xFF111827))),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: header ? Canaan.meta(12.5) : Canaan.text(12.5)),
     );
   }
 
   Widget _cellStatus(String? status) {
     final s = AttendanceReportService.norm(status);
     final color = s == 'present'
-        ? const Color(0xFF22C55E)
+        ? Canaan.teal
         : s == 'late'
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFFEF4444);
+            ? Canaan.warning
+            : Canaan.danger;
     final label = s == 'present' ? 'Present' : s == 'late' ? 'Late' : 'Absent';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-        child: Text(label,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
-      ),
+      child: StatusPill(text: label, color: color),
     );
   }
 
@@ -547,66 +459,31 @@ class _StdReportState extends State<StdReport> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6B7280))),
-          Text(value, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w700)),
+          Text(label, style: Canaan.meta(13)),
+          Text(value, style: Canaan.semi(13)),
         ],
       ),
     );
   }
 
-  void _confirmApprove(int reportId) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Approve Attendance Report?',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text('Are you sure you want to approve this attendance report?',
-            style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel', style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final adminId = await _adminId();
-              try {
-                await AttendanceReportService.approveReport(_client, reportId, adminId);
-                await _fetch();
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Report approved.', style: GoogleFonts.poppins()),
-                    backgroundColor: Colors.green,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                );
-              } catch (e) {
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Could not approve. Please try again.', style: GoogleFonts.poppins()),
-                    backgroundColor: Colors.red,
-                    behavior: SnackBarBehavior.floating,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                );
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF22C55E),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Approve Report', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+  void _confirmApprove(int reportId) async {
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Approve Attendance Report?',
+      message: 'Are you sure you want to approve this attendance report?',
+      confirmLabel: 'Approve Report',
     );
+    if (yes != true) return;
+    final adminId = await _adminId();
+    try {
+      await AttendanceReportService.approveReport(_client, reportId, adminId);
+      await _fetch();
+      if (!mounted) return;
+      adminSnack(context, 'Report approved.', Canaan.teal);
+    } catch (e) {
+      if (!mounted) return;
+      adminSnack(context, 'Could not approve. Please try again.', Canaan.danger);
+    }
   }
 
   void _rejectDialog(int reportId) {
@@ -617,6 +494,7 @@ class _StdReportState extends State<StdReport> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          backgroundColor: Colors.white,
           title: Text('Reject Attendance Report',
               style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
           content: Column(
@@ -624,24 +502,13 @@ class _StdReportState extends State<StdReport> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Please provide a reason for rejecting this attendance report.',
-                  style: GoogleFonts.poppins(fontSize: 13.5, color: Colors.grey.shade600)),
+                  style: GoogleFonts.poppins(fontSize: 13.5, color: Canaan.muted)),
               const SizedBox(height: 12),
               TextField(
                 controller: reasonController,
                 maxLines: 4,
-                style: GoogleFonts.poppins(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: 'Reason for rejection',
-                  hintStyle: GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade200)),
-                  focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: Color(0xFFEF4444), width: 2)),
+                style: Canaan.text(14),
+                decoration: adminFieldDecoration(hint: 'Reason for rejection').copyWith(
                   errorText: error,
                 ),
               ),
@@ -650,7 +517,7 @@ class _StdReportState extends State<StdReport> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel', style: GoogleFonts.poppins(color: Colors.grey.shade600)),
+              child: Text('Cancel', style: GoogleFonts.poppins(color: Canaan.muted)),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -665,32 +532,19 @@ class _StdReportState extends State<StdReport> {
                       _client, reportId, adminId, reasonController.text.trim());
                   await _fetch();
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Report rejected.', style: GoogleFonts.poppins()),
-                      backgroundColor: Colors.red,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  );
+                  adminSnack(context, 'Report rejected.', Canaan.danger);
                 } catch (e) {
                   if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Could not reject. Please try again.', style: GoogleFonts.poppins()),
-                      backgroundColor: Colors.red,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  );
+                  adminSnack(context, 'Could not reject. Please try again.', Canaan.danger);
                 } finally {
                   reasonController.dispose();
                 }
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
+                backgroundColor: Canaan.danger,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
                 elevation: 0,
               ),
               child: Text('Reject Report', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),

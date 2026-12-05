@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/language_service.dart';
+import '../../widgets/admin_premium.dart';
 
 class AddStudent extends StatefulWidget {
   const AddStudent({super.key});
@@ -68,25 +69,11 @@ class _AddStudentState extends State<AddStudent> {
       });
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Student added successfully!', style: GoogleFonts.poppins()),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      adminSnack(context, 'Student added successfully!', Canaan.teal);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e', style: GoogleFonts.poppins()),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      adminSnack(context, 'Error: $e', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -94,124 +81,102 @@ class _AddStudentState extends State<AddStudent> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+    return LangBuilder(
+      builder: (_) => Scaffold(
+        backgroundColor: Canaan.bg,
+        appBar: adminAppBar(tr('act_add_student')),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AdminHeader(
+                  icon: Icons.school_rounded,
+                  title: 'Add Student',
+                  subtitle: 'Enter the student details below.',
+                  accent: Canaan.royal,
+                ),
+                const SizedBox(height: 16),
+                SectionTitle(tr('frm_student_info'), accent: Canaan.royal),
+                const SizedBox(height: 12),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      fieldLabel(tr('frm_full_name')),
+                      _field(_fullName, tr('frm_full_name'), Icons.person_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_age')),
+                      _field(_age, tr('frm_age'), Icons.cake_rounded, keyboardType: TextInputType.number),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_email')),
+                      _field(_email, tr('frm_email'), Icons.email_rounded, keyboardType: TextInputType.emailAddress),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_mobile')),
+                      _field(_phone, tr('frm_mobile_number'), Icons.phone_rounded, keyboardType: TextInputType.phone),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SectionTitle(tr('frm_parent_info'), accent: Canaan.warning),
+                const SizedBox(height: 12),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      fieldLabel(tr('frm_father_name')),
+                      _field(_fatherName, tr('frm_father_name'), Icons.person_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_father_phone')),
+                      _field(_fatherPhone, tr('frm_father_phone'), Icons.phone_rounded, keyboardType: TextInputType.phone),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_mother_name')),
+                      _field(_motherName, tr('frm_mother_name'), Icons.person_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_mother_phone')),
+                      _field(_motherPhone, tr('frm_mother_phone'), Icons.phone_rounded, keyboardType: TextInputType.phone),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_guardian_phone')),
+                      _field(_guardianPhone, tr('frm_guardian_phone'), Icons.phone_rounded, keyboardType: TextInputType.phone),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SectionTitle(tr('frm_account_details'), accent: Canaan.purple),
+                const SizedBox(height: 12),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      fieldLabel(tr('frm_teacher_name')),
+                      _field(_teacherName, tr('frm_teacher_name'), Icons.school_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_username')),
+                      _field(_username, tr('frm_username'), Icons.person_outline_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_password')),
+                      _field(_password, tr('frm_password'), Icons.lock_rounded),
+                      const SizedBox(height: 12),
+                      fieldLabel(tr('frm_section')),
+                      _dropdownSection(),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                AdminPrimaryButton(
+                  label: tr('act_add_student'),
+                  icon: Icons.person_add_rounded,
+                  loading: _isLoading,
+                  onPressed: _addStudent,
+                ),
+                const SizedBox(height: 30),
+              ],
             ),
           ),
         ),
-        title: Text(
-          'Add Student',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionHeader('Student Information', Icons.school_rounded, const Color(0xFF1565C0)),
-              const SizedBox(height: 14),
-              _field(_fullName, 'Full Name', Icons.person_rounded),
-              const SizedBox(height: 12),
-              _field(_age, 'Age', Icons.cake_rounded, keyboardType: TextInputType.number),
-              const SizedBox(height: 12),
-              _field(_email, 'Email', Icons.email_rounded, keyboardType: TextInputType.emailAddress),
-              const SizedBox(height: 12),
-              _field(_phone, 'Phone', Icons.phone_rounded, keyboardType: TextInputType.phone),
-              const SizedBox(height: 24),
-              _sectionHeader('Parent Information', Icons.family_restroom_rounded, const Color(0xFFFFA000)),
-              const SizedBox(height: 14),
-              _field(_fatherName, 'Father Name', Icons.person_rounded),
-              const SizedBox(height: 12),
-              _field(_fatherPhone, 'Father Phone', Icons.phone_rounded, keyboardType: TextInputType.phone),
-              const SizedBox(height: 12),
-              _field(_motherName, 'Mother Name', Icons.person_rounded),
-              const SizedBox(height: 12),
-              _field(_motherPhone, 'Mother Phone', Icons.phone_rounded, keyboardType: TextInputType.phone),
-              const SizedBox(height: 12),
-              _field(_guardianPhone, 'Guardian Phone', Icons.phone_rounded, keyboardType: TextInputType.phone),
-              const SizedBox(height: 24),
-              _sectionHeader('Account Details', Icons.lock_rounded, const Color(0xFF7B1FA2)),
-              const SizedBox(height: 14),
-              _field(_teacherName, 'Teacher Name', Icons.school_rounded),
-              const SizedBox(height: 12),
-              _field(_username, 'Username', Icons.person_outline_rounded),
-              const SizedBox(height: 12),
-              _field(_password, 'Password', Icons.lock_rounded),
-              const SizedBox(height: 12),
-              _dropdownSection(),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _addStudent,
-                  style: ElevatedButton.styleFrom(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    padding: EdgeInsets.zero,
-                  ).copyWith(
-                    backgroundColor: WidgetStateProperty.all(Colors.transparent),
-                  ),
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF43A047), Color(0xFF66BB6A)],
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Container(
-                      alignment: Alignment.center,
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 24,
-                              width: 24,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                            )
-                          : Text(
-                              'Add Student',
-                              style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 30),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(String title, IconData icon, Color color) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: color, size: 22),
-        ),
-        const SizedBox(width: 12),
-        Text(
-          title,
-          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: const Color(0xFF0D47A1)),
-        ),
-      ],
     );
   }
 
@@ -219,41 +184,28 @@ class _AddStudentState extends State<AddStudent> {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-        prefixIcon: Icon(icon, color: const Color(0xFF1565C0), size: 20),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF1565C0), width: 2)),
-        errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Colors.red)),
+      style: Canaan.text(14),
+      decoration: adminFieldDecoration(
+        hint: hint,
+        prefixIcon: Icon(icon, color: Canaan.royal, size: 20),
       ),
-      validator: (v) => v == null || v.isEmpty ? 'Required' : null,
+      validator: (v) => v == null || v.isEmpty ? tr('c_required') : null,
     );
   }
 
   Widget _dropdownSection() {
     return DropdownButtonFormField<String>(
       initialValue: _section,
-      decoration: InputDecoration(
-        hintText: 'Section',
-        hintStyle: GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-        prefixIcon: const Icon(Icons.class_rounded, color: Color(0xFF1565C0), size: 20),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF1565C0), width: 2)),
+      decoration: adminFieldDecoration(
+        hint: tr('frm_section'),
+        prefixIcon: const Icon(Icons.class_rounded, color: Canaan.royal, size: 20),
       ),
-      items: [
-        DropdownMenuItem(value: 'sub-junior', child: Text('Sub Junior', style: GoogleFonts.poppins())),
-        DropdownMenuItem(value: 'junior', child: Text('Junior', style: GoogleFonts.poppins())),
-        DropdownMenuItem(value: 'senior', child: Text('Senior', style: GoogleFonts.poppins())),
+      style: Canaan.text(14),
+      dropdownColor: Colors.white,
+      items: const [
+        DropdownMenuItem(value: 'sub-junior', child: Text('Sub Junior')),
+        DropdownMenuItem(value: 'junior', child: Text('Junior')),
+        DropdownMenuItem(value: 'senior', child: Text('Senior')),
       ],
       onChanged: (v) => setState(() => _section = v!),
     );

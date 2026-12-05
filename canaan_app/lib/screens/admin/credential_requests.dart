@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/credential_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/session_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Authentication → Change Credentials Requests.
 ///
@@ -118,15 +118,7 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<String> _adminId() async {
@@ -173,6 +165,7 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -181,7 +174,12 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
         minChildSize: 0.5,
         maxChildSize: 0.95,
         expand: false,
-        builder: (ctx, controller) => SingleChildScrollView(
+        builder: (ctx, controller) => Container(
+          decoration: const BoxDecoration(
+            color: Canaan.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SingleChildScrollView(
           controller: controller,
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -192,21 +190,21 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
+                        color: Canaan.border,
                         borderRadius: BorderRadius.circular(2))),
               ),
               const SizedBox(height: 20),
               Text('Credential Change Request',
-                  style: GoogleFonts.poppins(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827))),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.title(19)),
               const SizedBox(height: 4),
               Text(
                   CredentialService.prettyDate(
                       req['created_at']?.toString()),
-                  style: GoogleFonts.poppins(
-                      fontSize: 13, color: Colors.grey.shade600)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.meta(13)),
               const SizedBox(height: 16),
               _infoGrid([
                 ('Full Name', (req['full_name'] ?? '').toString()),
@@ -242,89 +240,62 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEF4444).withValues(alpha: 0.06),
+                    color: Canaan.danger.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                        color: const Color(0xFFEF4444)
+                        color: Canaan.danger
                             .withValues(alpha: 0.25)),
                   ),
                   child: Text('Rejection reason: "$reason"',
-                      style: GoogleFonts.poppins(
-                          fontSize: 13,
-                          color: const Color(0xFF374151))),
+                      style: Canaan.text(13, color: Canaan.body)),
                 ),
               ],
               const SizedBox(height: 20),
               if (status == CredentialService.statusPending) ...[
-                Row(children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    SizedBox(
+                      width: (MediaQuery.of(ctx).size.width - 58) / 2,
+                      child: AdminPrimaryButton(
+                        label: 'Approve Request',
                         onPressed: _busyAction
                             ? null
                             : () {
                                 Navigator.pop(ctx);
                                 _approveRequest(req);
                               },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF22C55E),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        child: Text('Approve Request',
-                            style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w700, fontSize: 14)),
+                        loading: false,
+                        color: Canaan.teal,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
+                    SizedBox(
+                      width: (MediaQuery.of(ctx).size.width - 58) / 2,
+                      child: AdminPrimaryButton(
+                        label: 'Reject Request',
                         onPressed: _busyAction
                             ? null
                             : () {
                                 Navigator.pop(ctx);
                                 _rejectDialog(req);
                               },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFEF4444),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        child: Text('Reject Request',
-                            style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w700, fontSize: 14)),
+                        loading: false,
+                        color: Canaan.danger,
                       ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
               ] else
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF1565C0),
-                      side: const BorderSide(color: Color(0xFF1565C0)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text('Close',
-                        style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w600)),
-                  ),
+                AdminOutlineButton(
+                  label: 'Close',
+                  onPressed: () => Navigator.pop(ctx),
+                  color: Canaan.royal,
                 ),
               const SizedBox(height: 12),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -344,15 +315,15 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
         SizedBox(
           width: 150,
           child: Text(label,
-              style: GoogleFonts.poppins(
-                  fontSize: 12.5, color: const Color(0xFF6B7280))),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Canaan.text(12.5, color: Canaan.muted)),
         ),
         Expanded(
           child: Text(value.isEmpty ? '—' : value,
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF111827))),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Canaan.semi(13.5, color: Canaan.ink)),
         ),
       ]),
     );
@@ -384,7 +355,7 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
         if (await _usernameTaken(requestedUsername, userId)) {
           _snack(
               'Cannot approve — "$requestedUsername" is already used by another account. The request stays pending.',
-              Colors.red);
+              Canaan.danger);
           return;
         }
         await _client.from(table).update(
@@ -412,11 +383,11 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
           );
         }
       } catch (_) {}
-      _snack('✅ Request approved.', Colors.green);
+      _snack('✅ Request approved.', Canaan.teal);
       await _fetchRequests(silent: true);
     } catch (e) {
       _snack('Approval failed safely — nothing was changed. ($e)',
-          Colors.red);
+          Canaan.danger);
     } finally {
       if (mounted) setState(() => _busyAction = false);
     }
@@ -424,73 +395,57 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
 
   void _rejectDialog(Map<String, dynamic> req) {
     _reasonController.clear();
-    String? error;
     showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('Reject Request',
-              style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w700, fontSize: 17)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Optionally tell the user why (shown on their page).',
-                  style: GoogleFonts.poppins(
-                      fontSize: 13.5, color: Colors.grey.shade600)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _reasonController,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20)),
+        title: Text('Reject Request',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Canaan.title(17)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Optionally tell the user why (shown on their page).',
                 maxLines: 3,
-                style: GoogleFonts.poppins(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: 'Reason for rejection (optional)...',
-                  hintStyle: GoogleFonts.poppins(
-                      color: Colors.grey.shade400, fontSize: 13),
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: Colors.grey.shade200)),
-                  focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide:
-                          const BorderSide(color: Color(0xFFEF4444), width: 2)),
-                  errorText: error,
-                ),
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.text(13.5, color: Canaan.muted)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _reasonController,
+              maxLines: 3,
+              style: Canaan.text(14, color: Canaan.ink),
+              decoration: adminFieldDecoration(
+                hint: 'Reason for rejection (optional)...',
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel',
-                  style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await _rejectRequest(
-                    req, _reasonController.text.trim());
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
-              child: Text('Reject',
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel',
+                style: Canaan.text(14, color: Canaan.muted)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await _rejectRequest(
+                  req, _reasonController.text.trim());
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Canaan.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              elevation: 0,
+            ),
+            child: Text('Reject',
+                style: Canaan.semi(14, color: Colors.white)),
+          ),
+        ],
       ),
     );
   }
@@ -525,10 +480,10 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
           );
         }
       } catch (_) {}
-      _snack('Request rejected.', Colors.red);
+      _snack('Request rejected.', Canaan.danger);
       await _fetchRequests(silent: true);
     } catch (e) {
-      _snack('Could not reject. Please try again. ($e)', Colors.red);
+      _snack('Could not reject. Please try again. ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _busyAction = false);
     }
@@ -537,44 +492,35 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Change Credentials Requests',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontSize: 17)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Change Credentials Requests'),
       body: RefreshIndicator(
         onRefresh: () => _fetchRequests(),
-        color: const Color(0xFF1565C0),
+        color: Canaan.royal,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                  _pendingCount > 0
-                      ? '$_pendingCount waiting for review'
-                      : 'All reviewed 🎉',
-                  style: GoogleFonts.poppins(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF111827))),
-              const SizedBox(height: 10),
-              _searchBox(),
+              AdminHeader(
+                icon: Icons.manage_accounts_rounded,
+                title: 'Change Credentials Requests',
+                subtitle: _pendingCount > 0
+                    ? '$_pendingCount waiting for review'
+                    : 'All reviewed 🎉',
+                accent: Canaan.purple,
+              ),
+              const SizedBox(height: 12),
+              AdminSearchBar(
+                controller: _searchController,
+                hint: '🔍 Search name, username, role...',
+                onChanged: (v) => setState(() => _search = v),
+                onClear: () {
+                  _searchController.clear();
+                  setState(() => _search = '');
+                },
+              ),
               const SizedBox(height: 12),
               _requestList(),
             ],
@@ -584,117 +530,35 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
     );
   }
 
-  Widget _searchBox() {
-    return TextField(
-      controller: _searchController,
-      onChanged: (v) => setState(() => _search = v),
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: '🔍 Search name, username, role...',
-        hintStyle:
-            GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13.5),
-        prefixIcon:
-            const Icon(Icons.search_rounded, color: Color(0xFF1565C0)),
-        suffixIcon: _search.isNotEmpty
-            ? IconButton(
-                icon: const Icon(Icons.clear_rounded, size: 20),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _search = '');
-                },
-              )
-            : null,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      ),
-    );
-  }
-
   Color _statusColor(String status) {
     switch (status) {
       case CredentialService.statusPending:
-        return const Color(0xFFF59E0B);
+        return Canaan.warning;
       case CredentialService.statusApproved:
-        return const Color(0xFF22C55E);
+        return Canaan.teal;
       default:
-        return const Color(0xFFEF4444);
+        return Canaan.danger;
     }
   }
 
   Widget _requestList() {
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 40),
-        child: Center(
-            child: CircularProgressIndicator(color: Color(0xFF1565C0))),
-      );
+      return const AdminLoading(topPadding: 40);
     }
     if (_loadError != null) {
       final missing = _loadError!.startsWith('TABLE_MISSING');
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          Icon(
-              missing
-                  ? Icons.storage_rounded
-                  : Icons.cloud_off_rounded,
-              size: 48,
-              color: missing
-                  ? const Color(0xFFF59E0B)
-                  : const Color(0xFFEF4444)),
-          const SizedBox(height: 12),
-          Text(
-              missing
-                  ? 'The credential_change_requests table does not exist yet. Run the one-time setup SQL in Supabase, then pull to refresh.'
-                  : _loadError!,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade600)),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () => _fetchRequests(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1565C0),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Retry',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ]),
+      return AdminErrorState(
+        message: missing
+            ? 'The credential_change_requests table does not exist yet. Run the one-time setup SQL in Supabase, then pull to refresh.'
+            : _loadError!,
+        onRetry: () => _fetchRequests(),
       );
     }
     final items = _visible;
     if (items.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding:
-            const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Text('No credential requests found.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF374151))),
+      return const AdminEmpty(
+        icon: Icons.manage_accounts_outlined,
+        title: 'No credential requests found.',
       );
     }
     return ListView.separated(
@@ -710,62 +574,41 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
     final status = (r['status'] ?? '').toString();
     final color = _statusColor(status);
     final requestedUsername = (r['requested_username'] ?? '').toString();
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2)),
-        ],
-      ),
+    final name = (r['full_name'] ?? '').toString();
+    return AdminCard(
+      padding: const EdgeInsets.all(16),
+      radius: 16,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text((r['full_name'] ?? '').toString(),
-                style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF111827))),
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.title(16)),
           ),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20)),
-            child: Text(CredentialService.prettyStatus(status),
-                style: GoogleFonts.poppins(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: color)),
-          ),
+          const SizedBox(width: 8),
+          StatusPill(text: CredentialService.prettyStatus(status), color: color),
         ]),
         const SizedBox(height: 6),
         Text(
             '${CredentialService.prettyRole(r['role']?.toString())} • ${_prettySection((r['section'] ?? '').toString())}\n'
             'Current: ${(r['current_username'] ?? '').toString()}${requestedUsername.isNotEmpty ? ' → $requestedUsername' : ''}\n'
             '${CredentialService.prettyType(r['change_type']?.toString())} • ${CredentialService.prettyDate(r['created_at']?.toString())}',
-            style: GoogleFonts.poppins(
-                fontSize: 13, height: 1.65, color: Colors.grey.shade600)),
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: Canaan.text(13, color: Canaan.muted)),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 46,
-          child: OutlinedButton(
-            onPressed: () => _viewRequest(r),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF1565C0),
-              side: const BorderSide(color: Color(0xFF1565C0)),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            MiniAction(
+              label: 'View',
+              icon: Icons.visibility_rounded,
+              color: Canaan.royal,
+              onTap: () => _viewRequest(r),
             ),
-            child: Text('View',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-          ),
+          ],
         ),
       ]),
     );
@@ -787,21 +630,21 @@ class _CredentialRequestsPageState extends State<CredentialRequestsPage> {
         decoration: BoxDecoration(
           color: const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
+          border: Border.all(color: Canaan.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(rows[i].$1,
-                style: GoogleFonts.poppins(
-                    fontSize: 11.5, color: const Color(0xFF6B7280))),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.text(11.5, color: Canaan.muted)),
             const SizedBox(height: 2),
             Text(rows[i].$2.isEmpty ? '—' : rows[i].$2,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
-                    fontSize: 14, fontWeight: FontWeight.w700)),
+                style: Canaan.semi(14, color: Canaan.ink)),
           ],
         ),
       ),

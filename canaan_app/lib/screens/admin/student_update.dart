@@ -9,6 +9,7 @@ import '../../services/auth_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/session_service.dart';
 import '../../services/student_update_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/student_update_detail.dart';
 
@@ -149,15 +150,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<Map<String, String?>> _adminIdentity() async {
@@ -361,50 +354,26 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   void _confirmDelete(Map<String, dynamic> update) {
     final id = StudentUpdateService.updateIdOf(update);
     final name = (update['student_name'] ?? 'this student').toString();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Delete Update?',
-            style:
-                GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text('Delete the update for "$name"?',
-            style:
-                GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await _client
-                    .from(StudentUpdateService.table)
-                    .delete()
-                    .eq('id', id);
-                if (_editingId == id) _resetForm();
-                await _fetchHistory(silent: true);
-                _snack('Update deleted.', Colors.green);
-              } catch (e) {
-                _snack('Could not delete. Please try again. ($e)', Colors.red);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Delete',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
-    );
+    showAdminConfirm(
+      context,
+      title: 'Delete Update?',
+      message: 'Delete the update for "$name"?',
+      confirmLabel: 'Delete',
+      danger: true,
+    ).then((yes) {
+      if (yes != true) return;
+      _client
+          .from(StudentUpdateService.table)
+          .delete()
+          .eq('id', id)
+          .then((_) {
+        if (_editingId == id) _resetForm();
+        _fetchHistory(silent: true);
+        _snack('Update deleted.', Colors.green);
+      }).catchError((e) {
+        _snack('Could not delete. Please try again. ($e)', Colors.red);
+      });
+    });
   }
 
   // -- history filters ---------------------------------------------------------------------
@@ -473,29 +442,14 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Student Update',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Student Update'),
       body: RefreshIndicator(
         onRefresh: () async {
           await _fetchStudents();
           await _fetchHistory();
         },
-        color: const Color(0xFF1565C0),
+        color: Canaan.royal,
         child: SingleChildScrollView(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -515,11 +469,8 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 _formCard(),
               ],
               const SizedBox(height: 20),
-              Text('Update History (${_filteredHistory.length})',
-                  style: GoogleFonts.poppins(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF111827))),
+              SectionTitle('Update History (${_filteredHistory.length})',
+                  accent: Canaan.royal),
               const SizedBox(height: 12),
               _historySearch(),
               const SizedBox(height: 10),
@@ -536,53 +487,12 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   Widget _headerCard() {
     return FadeInSlide(
       index: 0,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF3B82F6).withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.assignment_rounded,
-                color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Student Update',
-                      style: GoogleFonts.poppins(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text(
-                      'Weekly personal feedback for each student — delivered straight to them.',
-                      style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          color: Colors.white.withValues(alpha: 0.9))),
-                ]),
-          ),
-        ]),
+      child: const AdminHeader(
+        icon: Icons.assignment_rounded,
+        title: 'Student Update',
+        subtitle:
+            'Weekly personal feedback for each student — delivered straight to them.',
+        accent: Canaan.royal,
       ),
     );
   }
@@ -596,14 +506,9 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
     ];
     return FadeInSlide(
       index: 1,
-      child: Container(
-        width: double.infinity,
+      child: AdminCard(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-        ),
+        radius: 16,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -611,7 +516,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF111827))),
+                    color: Canaan.ink)),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -622,9 +527,9 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                     label: Text(t.$2,
                         style: GoogleFonts.poppins(fontSize: 13)),
                     selected: _sectionTab == t.$1,
-                    selectedColor: const Color(0xFF1565C0)
-                        .withValues(alpha: 0.15),
-                    checkmarkColor: const Color(0xFF1565C0),
+                    selectedColor:
+                        Canaan.royal.withValues(alpha: 0.15),
+                    checkmarkColor: Canaan.royal,
                     onSelected: (_) {
                       setState(() => _sectionTab = t.$1);
                       _fetchStudents();
@@ -641,14 +546,9 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   Widget _studentPicker() {
     return FadeInSlide(
       index: 2,
-      child: Container(
-        width: double.infinity,
+      child: AdminCard(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-        ),
+        radius: 16,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -656,44 +556,16 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: const Color(0xFF111827))),
+                    color: Canaan.ink)),
             const SizedBox(height: 10),
-            TextField(
-              onChanged: (v) => setState(() => _studentSearch = v),
+            AdminSearchBar(
               controller: _studentSearchController,
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: '🔍 Search student...',
-                hintStyle: GoogleFonts.poppins(
-                    color: Colors.grey.shade400, fontSize: 13.5),
-                prefixIcon: const Icon(Icons.search_rounded,
-                    color: Color(0xFF1565C0)),
-                suffixIcon: _studentSearch.isNotEmpty
-                    ? IconButton(
-                        icon:
-                            const Icon(Icons.clear_rounded, size: 20),
-                        onPressed: () {
-                          _studentSearchController.clear();
-                          setState(() => _studentSearch = '');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: const Color(0xFFF8FAFC),
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide:
-                        BorderSide(color: Colors.grey.shade200)),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF1565C0), width: 2)),
-              ),
+              hint: '🔍 Search student...',
+              onChanged: (v) => setState(() => _studentSearch = v),
+              onClear: () {
+                _studentSearchController.clear();
+                setState(() => _studentSearch = '');
+              },
             ),
             const SizedBox(height: 10),
             if (_loadingStudents)
@@ -701,7 +573,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 padding: EdgeInsets.symmetric(vertical: 12),
                 child: Center(
                     child: CircularProgressIndicator(
-                        color: Color(0xFF1565C0))),
+                        color: Canaan.royal)),
               )
             else if (_filteredStudents.isEmpty)
               Padding(
@@ -742,23 +614,8 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                           _selectStudent(match);
                         }
                       },
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: const Color(0xFFF8FAFC),
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 12),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide:
-                          BorderSide(color: Colors.grey.shade200)),
-                  focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                          color: Color(0xFF1565C0), width: 2)),
-                ),
+                decoration: adminFieldDecoration(
+                    hint: 'Choose a student'),
               ),
             if (_editingId != null)
               Padding(
@@ -809,10 +666,10 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
         width: double.infinity,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
+          color: Canaan.skyTint,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: const Color(0xFF1565C0).withValues(alpha: 0.25)),
+              color: Canaan.royal.withValues(alpha: 0.25)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -820,13 +677,13 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
             Row(
               children: [
                 const Icon(Icons.lock_rounded,
-                    size: 15, color: Color(0xFF1565C0)),
+                    size: 15, color: Canaan.royal),
                 const SizedBox(width: 6),
                 Text('Student Information (automatic)',
                     style: GoogleFonts.poppins(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: const Color(0xFF1565C0))),
+                        color: Canaan.royal)),
               ],
             ),
             const SizedBox(height: 10),
@@ -854,31 +711,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   }
 
   InputDecoration _inputDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle:
-          GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13.5),
-      filled: true,
-      fillColor: const Color(0xFFF8FAFC),
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide:
-              const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red)),
-      focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red, width: 2)),
-    );
+    return adminFieldDecoration(hint: hint);
   }
 
   Widget _fieldLabel(String text, {bool optional = false}) {
@@ -910,19 +743,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
     final isEditing = _editingId != null;
     return FadeInSlide(
       index: 4,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 6)),
-          ],
-        ),
+      child: AdminCard(
         child: Form(
           key: _formKey,
           child: Column(
@@ -934,20 +755,19 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                       isEditing
                           ? 'Edit Student Update'
                           : 'New Student Update',
-                      style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF111827))),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Canaan.semi(16)),
                 ),
                 if (isEditing)
                   TextButton.icon(
                     onPressed: _isSaving
                         ? null
                         : () => _resetForm(),
-                    icon: const Icon(Icons.close_rounded, size: 16),
+                    icon: const Icon(Icons.close_rounded,
+                        size: 16, color: Canaan.muted),
                     label: Text('Cancel',
-                        style:
-                            GoogleFonts.poppins(fontSize: 12.5)),
+                        style: Canaan.text(12.5, color: Canaan.muted)),
                   ),
               ]),
               const SizedBox(height: 14),
@@ -1008,7 +828,7 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                             : Icons.star_border_rounded,
                         size: 36,
                         color: i <= _rating
-                            ? const Color(0xFFF59E0B)
+                            ? Canaan.warning
                             : Colors.grey.shade400,
                       ),
                     ),
@@ -1059,42 +879,20 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: const LinearProgressIndicator(
-                    color: Color(0xFF1565C0),
-                    backgroundColor: Color(0xFFF1F5F9),
+                    color: Canaan.royal,
+                    backgroundColor: Canaan.border,
                   ),
                 ),
                 const SizedBox(height: 8),
               ],
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _isSaving ? null : _send,
-                  icon: _isSaving
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5))
-                      : const Icon(Icons.send_rounded, size: 20),
-                  label: Text(
-                    isEditing
-                        ? 'Save Changes'
-                        : 'Send Student Update',
-                    style: GoogleFonts.poppins(
-                        fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1565C0),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFF1565C0)
-                        .withValues(alpha: 0.5),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                  ),
-                ),
+              AdminPrimaryButton(
+                label: isEditing
+                    ? 'Save Changes'
+                    : 'Send Student Update',
+                icon: Icons.send_rounded,
+                color: Canaan.royal,
+                loading: _isSaving,
+                onPressed: _send,
               ),
             ],
           ),
@@ -1104,40 +902,14 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
   }
 
   Widget _historySearch() {
-    return TextField(
+    return AdminSearchBar(
       controller: _histSearchController,
+      hint: '🔍 Search student...',
       onChanged: (v) => setState(() => _histSearch = v),
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: '🔍 Search student...',
-        hintStyle:
-            GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 14),
-        prefixIcon:
-            const Icon(Icons.search_rounded, color: Color(0xFF1565C0)),
-        suffixIcon: _histSearch.isNotEmpty
-            ? IconButton(
-                icon: const Icon(Icons.clear_rounded, size: 20),
-                onPressed: () {
-                  _histSearchController.clear();
-                  setState(() => _histSearch = '');
-                },
-              )
-            : null,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      ),
+      onClear: () {
+        _histSearchController.clear();
+        setState(() => _histSearch = '');
+      },
     );
   }
 
@@ -1168,20 +940,9 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                 )),
           ],
           onChanged: onChanged,
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.grey.shade200)),
-            enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.grey.shade200)),
-          ),
+          decoration: adminFieldDecoration(),
           style: GoogleFonts.poppins(
-              fontSize: 12.5, color: const Color(0xFF111827)),
+              fontSize: 12.5, color: Canaan.ink),
         ),
       );
     }
@@ -1226,64 +987,18 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
 
   Widget _historyList() {
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 40),
-        child: Center(
-            child: CircularProgressIndicator(color: Color(0xFF1565C0))),
-      );
+      return const AdminLoading(topPadding: 40);
     }
     if (_loadError != null) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 48, color: Color(0xFFEF4444)),
-          const SizedBox(height: 12),
-          Text(_loadError!,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade600)),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () => _fetchHistory(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1565C0),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Retry',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ]),
-      );
+      return AdminErrorState(
+          message: _loadError!, onRetry: () => _fetchHistory());
     }
     final items = _filteredHistory;
     if (items.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding:
-            const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          const Text('📋', style: TextStyle(fontSize: 48)),
-          const SizedBox(height: 12),
-          Text('No updates found.',
-              style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
-          const SizedBox(height: 4),
-          Text('Select a student above to send the first update.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 12.5, color: Colors.grey.shade500)),
-        ]),
+      return const AdminEmpty(
+        icon: Icons.assignment_outlined,
+        title: 'No updates found.',
+        subtitle: 'Select a student above to send the first update.',
       );
     }
     return ListView.separated(
@@ -1297,25 +1012,8 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
 
   Widget _historyCard(Map<String, dynamic> update) {
     final id = StudentUpdateService.updateIdOf(update);
-    final isEditingThis = _editingId == id && _editingId != null;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border(
-            left: BorderSide(
-                color: isEditingThis
-                    ? const Color(0xFF1565C0)
-                    : const Color(0xFF3B82F6),
-                width: 4)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2)),
-        ],
-      ),
+    return AdminCard(
+      radius: 16,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1326,22 +1024,21 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
                     '👤 ${(update['student_name'] ?? '').toString()}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF111827))),
+                    style: Canaan.title(15)),
               ),
               Text('${StudentUpdateService.percentageOf(update)}%',
                   style: GoogleFonts.poppins(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      color: const Color(0xFF1565C0))),
+                      color: Canaan.royal)),
             ],
           ),
           const SizedBox(height: 4),
           Text(
             '📅 ${StudentUpdateService.prettyShortDate(update)}'
             ' · ${StudentUpdateService.prettySection(update['section']?.toString())}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.poppins(
                 fontSize: 12.5, color: Colors.grey.shade600),
           ),
@@ -1352,36 +1049,23 @@ class _AdminStudentUpdatePageState extends State<AdminStudentUpdatePage> {
             style: GoogleFonts.poppins(fontSize: 13),
           ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => showStudentUpdateDetail(
-                    context, update),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF1565C0),
-                  side: const BorderSide(color: Color(0xFF1565C0)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 10),
-                ),
-                child: Text('View',
-                    style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w600, fontSize: 13)),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.edit_rounded,
-                  color: Color(0xFF1565C0), size: 20),
-              tooltip: 'Edit',
-              onPressed: () => _startEdit(update),
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_rounded,
-                  color: Colors.red, size: 20),
-              tooltip: 'Delete',
-              onPressed: () => _confirmDelete(update),
-            ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            MiniAction(
+                label: 'View',
+                icon: Icons.visibility_rounded,
+                color: Canaan.royal,
+                onTap: () => showStudentUpdateDetail(
+                    context, update)),
+            MiniAction(
+                label: 'Edit',
+                icon: Icons.edit_rounded,
+                color: Canaan.royal,
+                onTap: () => _startEdit(update)),
+            MiniAction(
+                label: 'Delete',
+                icon: Icons.delete_rounded,
+                color: Canaan.danger,
+                onTap: () => _confirmDelete(update)),
           ]),
         ],
       ),

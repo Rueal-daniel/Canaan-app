@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/session_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Students → Student Suspension.
 ///
@@ -27,21 +28,30 @@ class _StdSuspensionState extends State<StdSuspension>
 
   List<Map<String, dynamic>> _allStudents = [];
   String _searchQuery = '';
+  String _statusFilter = 'all'; // all|active|suspended
   bool _isLoading = true;
   bool _isWorking = false;
+  bool _loadFailed = false;
+  int _lastTabIndex = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _tabController.addListener(_onTabChanged);
     _fetchStudents();
+  }
+
+  void _onTabChanged() {
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index == _lastTabIndex) return;
+    _lastTabIndex = _tabController.index;
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -58,10 +68,16 @@ class _StdSuspensionState extends State<StdSuspension>
         setState(() {
           _allStudents = List<Map<String, dynamic>>.from(data);
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
@@ -73,10 +89,19 @@ class _StdSuspensionState extends State<StdSuspension>
     return section[0].toUpperCase() + section.substring(1);
   }
 
-  List<Map<String, dynamic>> get _visible {
+  /// Normalized section match so empty/unset sections appear in every tab.
+  List<Map<String, dynamic>> _visibleFor(String section) {
     final q = _searchQuery.toLowerCase();
+    final want = section; // raw tab key: sub-junior | junior | senior
     return _allStudents.where((s) {
-      if (s['section'] != _currentSection) return false;
+      final sec = (s['section'] ?? '').toString().trim().toLowerCase();
+      // Include students with no assigned section in every tab.
+      if (sec.isNotEmpty && sec != want) {
+        return false;
+      }
+      final suspended = AuthService.isSuspended(s);
+      if (_statusFilter == 'active' && suspended) return false;
+      if (_statusFilter == 'suspended' && !suspended) return false;
       if (q.isEmpty) return true;
       final name = (s['full_name'] ?? '').toString().toLowerCase();
       final username = (s['username'] ?? '').toString().toLowerCase();
@@ -86,7 +111,8 @@ class _StdSuspensionState extends State<StdSuspension>
 
   int _countStatus(String section, {required bool suspended}) {
     return _allStudents.where((s) {
-      final inSection = section == 'all' || s['section'] == section;
+      final sec = (s['section'] ?? '').toString().trim().toLowerCase();
+      final inSection = sec.isEmpty || sec == section;
       final isSusp = AuthService.isSuspended(s);
       return inSection && (suspended ? isSusp : !isSusp);
     }).length;
@@ -103,105 +129,33 @@ class _StdSuspensionState extends State<StdSuspension>
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
-  void _confirmSuspend(Map<String, dynamic> s) {
+  void _confirmSuspend(Map<String, dynamic> s) async {
     final name = (s['full_name'] ?? '').toString();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Suspend Student?',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17),
-        ),
-        content: Text(
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Suspend Student?',
+      message:
           'Are you sure you want to suspend $name? This student will not be able to log in until their account is unsuspended.',
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Cancel',
-              style: GoogleFonts.poppins(color: Colors.grey.shade600),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _applyStatus(s, suspended: true);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              elevation: 0,
-            ),
-            child: Text(
-              'Suspend Student',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+      confirmLabel: 'Suspend Student',
+      danger: true,
     );
+    if (yes != true) return;
+    await _applyStatus(s, suspended: true);
   }
 
-  void _confirmUnsuspend(Map<String, dynamic> s) {
+  void _confirmUnsuspend(Map<String, dynamic> s) async {
     final name = (s['full_name'] ?? '').toString();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Unsuspend Student?',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17),
-        ),
-        content: Text(
-          'Do you want to restore access for $name?',
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              'Cancel',
-              style: GoogleFonts.poppins(color: Colors.grey.shade600),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await _applyStatus(s, suspended: false);
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF22C55E),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              elevation: 0,
-            ),
-            child: Text(
-              'Unsuspend Student',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Unsuspend Student Account?',
+      message: 'Do you want to restore access for $name?',
+      confirmLabel: 'Unsuspend Student',
     );
+    if (yes != true) return;
+    await _applyStatus(s, suspended: false);
   }
 
   Future<void> _applyStatus(
@@ -221,10 +175,10 @@ class _StdSuspensionState extends State<StdSuspension>
         suspended
             ? 'Student suspended.'
             : 'Access restored. Student is active again.',
-        suspended ? Colors.red : Colors.green,
+        suspended ? Canaan.danger : Canaan.teal,
       );
     } catch (e) {
-      _snack('Could not update status. Please try again.', Colors.red);
+      _snack('Could not update status. Please try again.', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isWorking = false);
     }
@@ -233,35 +187,16 @@ class _StdSuspensionState extends State<StdSuspension>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(
-          'Student Suspension',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            color: Colors.white,
-          ),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        'Student Suspension',
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
-          labelStyle: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
+          labelStyle:
+              GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13),
           tabs: const [
             Tab(text: 'Sub Junior'),
             Tab(text: 'Junior'),
@@ -270,66 +205,78 @@ class _StdSuspensionState extends State<StdSuspension>
         ),
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (v) => setState(() => _searchQuery = v),
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Search student',
-                hintStyle: GoogleFonts.poppins(
-                  color: Colors.grey.shade400,
-                  fontSize: 14,
-                ),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: Color(0xFF1565C0),
-                ),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 20),
-                        onPressed: () {
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AdminSearchBar(
+                  controller: _searchController,
+                  hint: 'Search students',
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  onClear: _searchQuery.isNotEmpty
+                      ? () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
+                        }
+                      : null,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (v, l) in [
+                      ('all', 'All'),
+                      ('active', 'Active'),
+                      ('suspended', 'Suspended'),
+                    ])
+                      ChoiceChip(
+                        label: Text(l,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Canaan.semi(12.5,
+                                color: _statusFilter == v
+                                    ? Colors.white
+                                    : Canaan.body)),
+                        selected: _statusFilter == v,
+                        onSelected: (_) =>
+                            setState(() => _statusFilter = v),
+                        selectedColor: Canaan.royal,
+                        backgroundColor: Canaan.card,
+                        side: const BorderSide(color: Canaan.border),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20)),
+                        showCheckmark: false,
+                      ),
+                  ],
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: Colors.grey.shade200),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(
-                    color: Color(0xFF1565C0),
-                    width: 2,
-                  ),
-                ),
-              ),
+              ],
             ),
           ),
           if (!_isLoading) _summaryRow(),
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(color: Color(0xFF1565C0)),
-                  )
-                : TabBarView(
-                    controller: _tabController,
-                    children: [_studentList(), _studentList(), _studentList()],
-                  ),
+                ? const AdminLoading()
+                : _loadFailed && _allStudents.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: AdminErrorState(
+                          message:
+                              'Could not load students. Check your connection and try again.',
+                          onRetry: _fetchStudents,
+                        ),
+                      )
+                    : TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _studentListFor(_sections[0]),
+                          _studentListFor(_sections[1]),
+                          _studentListFor(_sections[2]),
+                        ],
+                      ),
           ),
         ],
       ),
@@ -337,9 +284,10 @@ class _StdSuspensionState extends State<StdSuspension>
   }
 
   Widget _summaryRow() {
-    final total = _allStudents
-        .where((s) => s['section'] == _currentSection)
-        .length;
+    final total = _allStudents.where((s) {
+      final sec = (s['section'] ?? '').toString().trim().toLowerCase();
+      return sec.isEmpty || sec == _currentSection;
+    }).length;
     final suspended = _countStatus(_currentSection, suspended: true);
     final active = total - suspended;
     return Padding(
@@ -347,29 +295,29 @@ class _StdSuspensionState extends State<StdSuspension>
       child: Row(
         children: [
           Expanded(
-            child: _miniStat(
-              'Total Students',
-              '$total',
-              Icons.groups_rounded,
-              const Color(0xFF6366F1),
+            child: StatCard(
+              label: 'Total Students',
+              value: '$total',
+              icon: Icons.groups_rounded,
+              color: Canaan.violet,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: _miniStat(
-              'Active Students',
-              '$active',
-              Icons.check_circle_rounded,
-              const Color(0xFF22C55E),
+            child: StatCard(
+              label: 'Active Students',
+              value: '$active',
+              icon: Icons.check_circle_rounded,
+              color: Canaan.teal,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: _miniStat(
-              'Suspended Students',
-              '$suspended',
-              Icons.block_rounded,
-              const Color(0xFFEF4444),
+            child: StatCard(
+              label: 'Suspended Students',
+              value: '$suspended',
+              icon: Icons.block_rounded,
+              color: Canaan.danger,
             ),
           ),
         ],
@@ -377,64 +325,18 @@ class _StdSuspensionState extends State<StdSuspension>
     );
   }
 
-  Widget _miniStat(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(height: 6),
-          Text(
-            value,
-            style: GoogleFonts.poppins(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFF111827),
-            ),
-          ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              color: const Color(0xFF6B7280),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _studentList() {
-    final items = _visible;
+  Widget _studentListFor(String section) {
+    final items = _visibleFor(section);
     if (items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.school_rounded, size: 64, color: Colors.grey.shade300),
-            const SizedBox(height: 16),
-            Text(
-              'No students found in this section.',
-              style: GoogleFonts.poppins(
-                fontSize: 15,
-                color: Colors.grey.shade500,
-              ),
-            ),
-          ],
+      return SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        child: AdminEmpty(
+          icon: Icons.school_rounded,
+          title: 'No students in this section.',
+          subtitle: _statusFilter != 'all'
+              ? 'Try changing the status filter.'
+              : null,
         ),
       );
     }
@@ -446,170 +348,44 @@ class _StdSuspensionState extends State<StdSuspension>
         final suspended = AuthService.isSuspended(s);
         final name = (s['full_name'] ?? '').toString();
         final username = (s['username'] ?? '').toString();
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
+        final photo = (s['photo_url'] ?? '').toString();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: PersonTile(
+            name: name,
+            photoUrl: photo,
+            avatarColor: suspended ? Canaan.danger : Canaan.royal,
+            meta: [tileMeta(username)],
+            pills: [
+              StatusPill(
+                text: _prettySection((s['section'] ?? '').toString()),
+                color: Canaan.royal,
+              ),
+              StatusPill(
+                text: suspended ? 'Suspended' : 'Active',
+                color: suspended ? Canaan.danger : Canaan.teal,
               ),
             ],
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor:
-                    (suspended ? Colors.red : const Color(0xFF5C6BC0))
-                        .withValues(alpha: 0.1),
-                child: Text(
-                  _initials(name),
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: suspended ? Colors.red : const Color(0xFF5C6BC0),
-                  ),
-                ),
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: MiniAction(
+                label: _isWorking
+                    ? 'Wait'
+                    : (suspended ? 'Unsuspend' : 'Suspend'),
+                icon: suspended
+                    ? Icons.check_circle_rounded
+                    : Icons.block_rounded,
+                color: suspended ? Canaan.teal : Canaan.danger,
+                onTap: _isWorking
+                    ? () {}
+                    : () => suspended
+                        ? _confirmUnsuspend(s)
+                        : _confirmSuspend(s),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      username,
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        _sectionBadge((s['section'] ?? '').toString()),
-                        const SizedBox(width: 6),
-                        _statusBadge(suspended),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: _isWorking
-                    ? null
-                    : () =>
-                          suspended ? _confirmUnsuspend(s) : _confirmSuspend(s),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: suspended
-                      ? const Color(0xFF22C55E)
-                      : const Color(0xFFEF4444),
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: Colors.grey.shade300,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  elevation: 0,
-                ),
-                child: Text(
-                  suspended ? 'Unsuspend' : 'Suspend',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
-    );
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
-  }
-
-  Widget _sectionBadge(String section) {
-    Color color;
-    switch (section) {
-      case 'sub-junior':
-        color = const Color(0xFF7B1FA2);
-        break;
-      case 'junior':
-        color = const Color(0xFF1565C0);
-        break;
-      case 'senior':
-        color = const Color(0xFF43A047);
-        break;
-      default:
-        color = Colors.grey;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        _prettySection(section),
-        style: GoogleFonts.poppins(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-
-  Widget _statusBadge(bool suspended) {
-    final color = suspended ? const Color(0xFFEF4444) : const Color(0xFF22C55E);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            suspended ? 'Suspended' : 'Active',
-            style: GoogleFonts.poppins(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

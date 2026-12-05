@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/language_service.dart';
 import '../../services/progress_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/star_rating.dart';
 import 'evaluate_student.dart';
@@ -46,13 +47,6 @@ class _AdminStudentProgressPageState extends State<AdminStudentProgressPage>
     if (s == 'senior') return tr('sec_sen');
     if (s.isEmpty) return s;
     return s[0].toUpperCase() + s.substring(1);
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
   }
 
   @override
@@ -149,22 +143,9 @@ class _AdminStudentProgressPageState extends State<AdminStudentProgressPage>
   Widget build(BuildContext context) {
     return LangBuilder(
       builder: (_) => Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(tr('nav_progress'),
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        tr('nav_progress'),
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,
@@ -183,45 +164,49 @@ class _AdminStudentProgressPageState extends State<AdminStudentProgressPage>
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: TextField(
+            child: AdminSearchBar(
               controller: _searchController,
+              hint: '${tr('c_search_student')} 🔍',
               onChanged: (v) => setState(() => _search = v),
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: '${tr('c_search_student')} 🔍',
-                hintStyle: GoogleFonts.poppins(
-                    color: Colors.grey.shade400, fontSize: 14),
-                prefixIcon: const Icon(Icons.search_rounded,
-                    color: Color(0xFF1565C0)),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20, vertical: 14),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200)),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF1565C0), width: 2)),
-              ),
+              onClear: _search.isNotEmpty
+                  ? () {
+                      _searchController.clear();
+                      setState(() => _search = '');
+                    }
+                  : null,
             ),
           ),
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFF1565C0)))
+                ? const AdminLoading()
                 : _loadError != null
-                    ? _errorState()
+                    ? SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(20),
+                        child: AdminErrorState(
+                          message: _loadError ?? '',
+                          onRetry: () => _fetch(),
+                        ),
+                      )
                     : RefreshIndicator(
-                        color: const Color(0xFF1565C0),
+                        color: Canaan.royal,
                         onRefresh: () => _fetch(),
                         child: _visible.isEmpty
-                            ? _emptyState()
+                            ? ListView(
+                                physics:
+                                    const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.all(20),
+                                children: [
+                                  AdminEmpty(
+                                    icon: Icons.group_off_rounded,
+                                    title: _search.trim().isEmpty
+                                        ? trp('pg_no_students',
+                                            {'s': _prettySection(_section)})
+                                        : trp('pg_no_match',
+                                            {'q': _search.trim()}),
+                                  ),
+                                ],
+                              )
                             : ListView.builder(
                                 physics:
                                     const AlwaysScrollableScrollPhysics(),
@@ -239,167 +224,73 @@ class _AdminStudentProgressPageState extends State<AdminStudentProgressPage>
     );
   }
 
-  Widget _errorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+  Widget _studentCard(StudentProgressBundle b) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AdminCard(
+        padding: const EdgeInsets.all(18),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.cloud_off_rounded,
-                size: 48, color: Color(0xFFEF4444)),
-            const SizedBox(height: 12),
-            Text(_loadError ?? '',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                    fontSize: 13, color: Colors.grey.shade600)),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => _fetch(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
-              child: Text(tr('c_retry'),
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
+            Row(
+              children: [
+                PersonAvatar(
+                  name: b.fullName,
+                  color: Canaan.royal,
+                  radius: 23,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(b.fullName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Canaan.semi(15.5)),
+                      const SizedBox(height: 2),
+                      Text(_prettySection(b.section),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Canaan.meta(12.5)),
+                    ],
+                  ),
+                ),
+                StarRating(stars: b.stars, size: 17),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _miniRow(tr('pg_attendance'),
+                ProgressService.pctLabel(b.attendance.percent),
+                Canaan.teal),
+            const SizedBox(height: 8),
+            _miniRow(tr('nav_memory_verse'),
+                ProgressService.pctLabel(b.memory.percent),
+                Canaan.violet),
+            const SizedBox(height: 8),
+            _miniRow(tr('pg_participation'),
+                b.evaluation == null
+                    ? '—'
+                    : '${b.participation}%',
+                Canaan.warning),
+            const SizedBox(height: 8),
+            _miniRow(tr('pg_discipline'),
+                b.evaluation == null ? '—' : '${b.discipline}%',
+                Canaan.teal),
+            const SizedBox(height: 8),
+            _miniRow(tr('pg_overall_rating'),
+                b.stars == 0
+                    ? tr('pg_not_rated')
+                    : '${b.stars}.0 / 5 · ${ProgressService.starLabel(b.stars)}',
+                Canaan.warning),
+            const SizedBox(height: 14),
+            AdminPrimaryButton(
+              label: tr('pg_evaluate'),
+              icon: Icons.rate_review_rounded,
+              onPressed: () => _openEvaluate(b),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _emptyState() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 60),
-          child: Column(
-            children: [
-              Icon(Icons.group_off_rounded,
-                  size: 56, color: Colors.grey.shade300),
-              const SizedBox(height: 12),
-              Text(
-                _search.trim().isEmpty
-                    ? trp('pg_no_students',
-                        {'s': _prettySection(_section)})
-                    : trp('pg_no_match', {'q': _search.trim()}),
-                style: GoogleFonts.poppins(
-                    fontSize: 14, color: Colors.grey.shade500),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _studentCard(StudentProgressBundle b) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(colors: [
-                    Color(0xFF1565C0),
-                    Color(0xFF42A5F5)
-                  ]),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(_initials(b.fullName),
-                    style: GoogleFonts.poppins(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(b.fullName,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF111827))),
-                    const SizedBox(height: 2),
-                    Text(_prettySection(b.section),
-                        style: GoogleFonts.poppins(
-                            fontSize: 12.5,
-                            color: Colors.grey.shade500)),
-                  ],
-                ),
-              ),
-              StarRating(stars: b.stars, size: 17),
-            ],
-          ),
-          const SizedBox(height: 14),
-          _miniRow(tr('pg_attendance'),
-              ProgressService.pctLabel(b.attendance.percent),
-              const Color(0xFF22C55E)),
-          const SizedBox(height: 8),
-          _miniRow(tr('nav_memory_verse'),
-              ProgressService.pctLabel(b.memory.percent),
-              const Color(0xFF6366F1)),
-          const SizedBox(height: 8),
-          _miniRow(tr('pg_participation'),
-              b.evaluation == null
-                  ? '—'
-                  : '${b.participation}%',
-              const Color(0xFFFF9F0A)),
-          const SizedBox(height: 8),
-          _miniRow(tr('pg_discipline'),
-              b.evaluation == null ? '—' : '${b.discipline}%',
-              const Color(0xFF0E9F6E)),
-          const SizedBox(height: 8),
-          _miniRow(tr('pg_overall_rating'),
-              b.stars == 0
-                  ? tr('pg_not_rated')
-                  : '${b.stars}.0 / 5 · ${ProgressService.starLabel(b.stars)}',
-              const Color(0xFFF59E0B)),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              onPressed: () => _openEvaluate(b),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
-              child: Text(tr('pg_evaluate'),
-                  style: GoogleFonts.poppins(
-                      fontSize: 14.5, fontWeight: FontWeight.w700)),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -410,13 +301,17 @@ class _AdminStudentProgressPageState extends State<AdminStudentProgressPage>
         SizedBox(
           width: 110,
           child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.poppins(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: const Color(0xFF475569))),
+                  color: Canaan.body)),
         ),
         Expanded(
           child: Text(value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: GoogleFonts.poppins(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,

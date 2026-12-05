@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/language_service.dart';
 import '../../services/linked_student_service.dart';
 import '../../services/session_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 
 /// Admin → Students → Linked Students.
@@ -114,15 +114,7 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<void> _openEditor({Map<String, dynamic>? group}) async {
@@ -144,46 +136,23 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
 
   Future<void> _confirmDelete(Map<String, dynamic> group) async {
     final name = (group['group_name'] ?? 'Family Group').toString();
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Delete Linked Group?',
-            style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-        content: Text(
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Delete Linked Group?',
+      message:
           'Remove "$name" and unlink its students? Student accounts are kept — only the link is deleted.',
-          style: GoogleFonts.poppins(fontSize: 13.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Delete',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
+      danger: true,
     );
     if (yes != true) return;
     final ok = await LinkedStudentService.deleteGroup(
         (group['id'] ?? '').toString());
     if (!mounted) return;
     if (ok) {
-      _snack('Linked group deleted.', const Color(0xFF0E9F6E));
+      _snack('Linked group deleted.', Canaan.teal);
       _load(silent: true);
     } else {
-      _snack('Could not delete. Please try again.', Colors.red);
+      _snack('Could not delete. Please try again.', Canaan.danger);
     }
   }
 
@@ -195,41 +164,24 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
     );
     if (!mounted) return;
     if (ok) {
-      _snack('Student removed from group.', const Color(0xFF0E9F6E));
+      _snack('Student removed from group.', Canaan.teal);
       _load(silent: true);
     } else {
-      _snack('Could not remove. Please try again.', Colors.red);
+      _snack('Could not remove. Please try again.', Canaan.danger);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Linked Students',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Linked Students'),
       body: LangBuilder(
         builder: (_) => RefreshIndicator(
           onRefresh: () => _load(),
-          color: const Color(0xFF1565C0),
+          color: Canaan.royal,
           child: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                      color: Color(0xFF1565C0)))
+              ? const AdminLoading()
               : SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(20),
@@ -238,33 +190,23 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
                     children: [
                       _headerCard(),
                       const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: ElevatedButton.icon(
-                          onPressed: () => _openEditor(),
-                          icon: const Icon(Icons.group_add_rounded, size: 22),
-                          label: Text('+ Add New Linked Group',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0E9F6E),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                            elevation: 0,
-                          ),
-                        ),
+                      AdminPrimaryButton(
+                        label: '+ Add New Linked Group',
+                        onPressed: () => _openEditor(),
+                        color: Canaan.teal,
+                        icon: Icons.group_add_rounded,
                       ),
                       const SizedBox(height: 20),
-                      if (_loadError != null) _errorCard(),
+                      if (_loadError != null)
+                        AdminErrorState(
+                          message: _loadError ?? '',
+                          onRetry: () => _load(),
+                        ),
                       if (_loadError == null)
-                        Text('Linked Student Groups (${_groups.length})',
-                            style: GoogleFonts.poppins(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF111827))),
+                        SectionTitle(
+                          'Linked Student Groups (${_groups.length})',
+                          accent: Canaan.teal,
+                        ),
                       const SizedBox(height: 12),
                       if (_loadError == null) _groupList(),
                     ],
@@ -278,111 +220,22 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
   Widget _headerCard() {
     return FadeInSlide(
       index: 0,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0B2A5B), Color(0xFF1565C0)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1565C0).withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.family_restroom_rounded,
-                color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Linked Students',
-                      style: GoogleFonts.poppins(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text(
-                      'Link siblings into one family group so they can switch dashboards without logging out.',
-                      style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          color: Colors.white.withValues(alpha: 0.9))),
-                ]),
-          ),
-        ]),
+      child: const AdminHeader(
+        icon: Icons.family_restroom_rounded,
+        title: 'Linked Students',
+        subtitle:
+            'Link siblings into one family group so they can switch dashboards without logging out.',
+        accent: Canaan.teal,
       ),
-    );
-  }
-
-  Widget _errorCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(18)),
-      child: Column(children: [
-        const Icon(Icons.storage_rounded,
-            size: 48, color: Color(0xFFF59E0B)),
-        const SizedBox(height: 12),
-        Text(_loadError ?? '',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-                fontSize: 13, color: Colors.grey.shade600)),
-        const SizedBox(height: 12),
-        ElevatedButton(
-          onPressed: () => _load(),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1565C0),
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12)),
-            elevation: 0,
-          ),
-          child:
-              Text('Retry', style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-        ),
-      ]),
     );
   }
 
   Widget _groupList() {
     if (_groups.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding:
-            const EdgeInsets.symmetric(vertical: 44, horizontal: 24),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          Icon(Icons.group_outlined,
-              size: 52, color: Colors.grey.shade300),
-          const SizedBox(height: 12),
-          Text('No linked groups yet.',
-              style: GoogleFonts.poppins(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
-          const SizedBox(height: 6),
-          Text('Tap "Add New Linked Group" to link siblings together.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade500)),
-        ]),
+      return const AdminEmpty(
+        icon: Icons.group_outlined,
+        title: 'No linked groups yet.',
+        subtitle: 'Tap "Add New Linked Group" to link siblings together.',
       );
     }
     return ListView.separated(
@@ -399,21 +252,9 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
     final members = _membersByGroup[gid] ?? const [];
     return FadeInSlide(
       index: index,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFE8EEF6)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
+      child: AdminCard(
+        padding: const EdgeInsets.all(16),
+        radius: 18,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -421,11 +262,11 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0E9F6E).withValues(alpha: 0.12),
+                  color: Canaan.teal.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(Icons.family_restroom_rounded,
-                    color: Color(0xFF0E9F6E), size: 22),
+                    color: Canaan.teal, size: 22),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -433,36 +274,43 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text((group['group_name'] ?? 'Family Group').toString(),
-                          style: GoogleFonts.poppins(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: const Color(0xFF111827))),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Canaan.semi(16, color: Canaan.ink)),
                       Text('${members.length} student${members.length == 1 ? '' : 's'}',
-                          style: GoogleFonts.poppins(
-                              fontSize: 12.5,
-                              color: Colors.grey.shade500)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Canaan.meta(12.5)),
                     ]),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_rounded,
-                    color: Color(0xFF1565C0), size: 20),
-                tooltip: 'Edit',
-                onPressed: () => _openEditor(group: group),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_rounded,
-                    color: Color(0xFFEF4444), size: 20),
-                tooltip: 'Delete group',
-                onPressed: () => _confirmDelete(group),
-              ),
             ]),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                MiniAction(
+                  label: 'Edit',
+                  icon: Icons.edit_rounded,
+                  color: Canaan.royal,
+                  onTap: () => _openEditor(group: group),
+                ),
+                MiniAction(
+                  label: 'Delete',
+                  icon: Icons.delete_rounded,
+                  color: Canaan.danger,
+                  onTap: () => _confirmDelete(group),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            const Divider(height: 1),
+            const Divider(height: 1, color: Canaan.border),
             const SizedBox(height: 12),
             if (members.isEmpty)
               Text('No students in this group yet.',
-                  style: GoogleFonts.poppins(
-                      fontSize: 13, color: Colors.grey.shade500)),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.text(13, color: Canaan.muted)),
             for (final m in members) _memberTile(group, m),
           ],
         ),
@@ -476,91 +324,51 @@ class _LinkedStudentsPageState extends State<LinkedStudentsPage> {
     final suspended =
         (student['status'] ?? '').toString().trim().toLowerCase() ==
             'suspended';
+    final name = (student['full_name'] ?? '').toString();
+    final section = LinkedStudentService.prettySection(
+        (student['section'] ?? '').toString());
+    final sid = (student['student_id_number'] ?? '').toString();
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: Canaan.border),
       ),
       child: Row(children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor:
-              const Color(0xFF1565C0).withValues(alpha: 0.1),
-          backgroundImage:
-              photo.isNotEmpty ? NetworkImage(photo) : null,
-          onBackgroundImageError:
-              photo.isNotEmpty ? (_, _) {} : null,
-          child: photo.isEmpty
-              ? Text(
-                  LinkedStudentService.initialsOf(
-                      (student['full_name'] ?? '').toString()),
-                  style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1565C0)),
-                )
-              : null,
-        ),
+        PersonAvatar(name: name, photoUrl: photo, color: Canaan.royal, radius: 20),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text((student['full_name'] ?? '').toString(),
+                Text(name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF111827))),
-                const SizedBox(height: 2),
+                    style: Canaan.semi(14, color: Canaan.ink)),
+                const SizedBox(height: 4),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    _chip(
-                        LinkedStudentService.prettySection(
-                            (student['section'] ?? '').toString()),
-                        const Color(0xFF1565C0)),
-                    if (((student['student_id_number'] ?? '')
-                            .toString()
-                            .trim()
-                            .isNotEmpty))
-                      _chip(
-                          (student['student_id_number'] ?? '').toString(),
-                          const Color(0xFF6B7280)),
+                    StatusPill(text: section, color: Canaan.royal),
+                    if (sid.trim().isNotEmpty)
+                      StatusPill(text: sid, color: Canaan.muted),
                     if (suspended)
-                      _chip('Suspended', const Color(0xFFEF4444)),
+                      const StatusPill(text: 'Suspended', color: Canaan.danger),
                   ],
                 ),
               ]),
         ),
-        IconButton(
-          icon: const Icon(Icons.person_remove_rounded,
-              color: Color(0xFFEF4444), size: 20),
-          tooltip: 'Remove student',
-          onPressed: () => _removeMember(group, student),
+        const SizedBox(width: 8),
+        MiniAction(
+          label: 'Remove',
+          icon: Icons.person_remove_rounded,
+          color: Canaan.danger,
+          onTap: () => _removeMember(group, student),
         ),
       ]),
-    );
-  }
-
-  Widget _chip(String text, Color color) {
-    if (text.trim().isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(text,
-          style: GoogleFonts.poppins(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: color)),
     );
   }
 }
@@ -645,16 +453,7 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
   Future<void> _save() async {
     if (_isSaving) return;
     if (_selected.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Select at least 2 students to link.',
-              style: GoogleFonts.poppins()),
-          backgroundColor: Colors.orange,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      adminSnack(context, 'Select at least 2 students to link.', Canaan.warning);
       return;
     }
     setState(() => _isSaving = true);
@@ -678,30 +477,15 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
       if (!mounted) return;
       if (ok) {
         Navigator.pop(context, true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                _isEdit
-                    ? 'Linked group updated.'
-                    : 'Linked group created. Switching is now active.',
-                style: GoogleFonts.poppins()),
-            backgroundColor: const Color(0xFF0E9F6E),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-          ),
+        adminSnack(
+          context,
+          _isEdit
+              ? 'Linked group updated.'
+              : 'Linked group created. Switching is now active.',
+          Canaan.teal,
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not save. Please try again.',
-                style: GoogleFonts.poppins()),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10)),
-          ),
-        );
+        adminSnack(context, 'Could not save. Please try again.', Canaan.danger);
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -717,7 +501,7 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
       expand: false,
       builder: (ctx, scrollController) => Container(
         decoration: const BoxDecoration(
-          color: Color(0xFFF0F4F8),
+          color: Canaan.bg,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -727,7 +511,7 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
+                color: Canaan.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -738,87 +522,32 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
                     _isEdit
                         ? 'Edit Linked Group'
                         : 'Create Linked Group',
-                    style: GoogleFonts.poppins(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF111827))),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.title(18)),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0E9F6E).withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text('${_selected.length} selected',
-                    style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF0E9F6E))),
-              ),
+              const SizedBox(width: 8),
+              StatusPill(text: '${_selected.length} selected', color: Canaan.teal),
             ]),
             const SizedBox(height: 14),
             TextField(
               controller: _nameController,
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Group name (e.g. Sharma Family)',
-                hintStyle: GoogleFonts.poppins(
-                    color: Colors.grey.shade400, fontSize: 14),
+              style: Canaan.text(14, color: Canaan.ink),
+              decoration: adminFieldDecoration(
+                hint: 'Group name (e.g. Sharma Family)',
                 prefixIcon: const Icon(Icons.group_rounded,
-                    color: Color(0xFF0E9F6E)),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 14),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200)),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF0E9F6E), width: 2)),
+                    color: Canaan.teal),
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
+            AdminSearchBar(
               controller: _searchController,
+              hint: 'Search name, Student ID or username...',
               onChanged: _onSearchChanged,
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Search name, Student ID or username...',
-                hintStyle: GoogleFonts.poppins(
-                    color: Colors.grey.shade400, fontSize: 14),
-                prefixIcon: const Icon(Icons.search_rounded,
-                    color: Color(0xFF1565C0)),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon:
-                            const Icon(Icons.clear_rounded, size: 20),
-                        onPressed: () {
-                          _searchController.clear();
-                          _search('');
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 14),
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200)),
-                focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(
-                        color: Color(0xFF1565C0), width: 2)),
-              ),
+              onClear: () {
+                _searchController.clear();
+                _search('');
+              },
             ),
             if (_selected.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -832,26 +561,25 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
                   itemBuilder: (_, i) {
                     final s =
                         _selected.values.elementAt(i);
+                    final label = ((s['full_name'] ?? '') as String)
+                                .trim()
+                                .isEmpty
+                        ? (s['username'] ?? '').toString()
+                        : (s['full_name'] ?? '').toString();
                     return Container(
                       padding: const EdgeInsets.only(
                           left: 10, right: 6, top: 6, bottom: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0E9F6E),
+                        color: Canaan.teal,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                                ((s['full_name'] ?? '') as String)
-                                            .trim()
-                                            .isEmpty
-                                    ? (s['username'] ?? '').toString()
-                                    : (s['full_name'] ?? '').toString(),
-                                style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white)),
+                            Text(label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Canaan.semi(12, color: Colors.white)),
                             const SizedBox(width: 4),
                             GestureDetector(
                               onTap: () => _toggle(s),
@@ -869,15 +597,11 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
             const SizedBox(height: 10),
             Expanded(
               child: _isSearching
-                  ? const Center(
-                      child: CircularProgressIndicator(
-                          color: Color(0xFF1565C0)))
+                  ? const AdminLoading(topPadding: 24)
                   : _results.isEmpty
-                      ? Center(
-                          child: Text('No students found.',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  color: Colors.grey.shade500)),
+                      ? const AdminEmpty(
+                          icon: Icons.search_off_rounded,
+                          title: 'No students found.',
                         )
                       : ListView.separated(
                           controller: scrollController,
@@ -889,35 +613,14 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
                         ),
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton(
-                onPressed: _isSaving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0E9F6E),
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor:
-                      const Color(0xFF0E9F6E)
-                          .withValues(alpha: 0.5),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  elevation: 0,
-                ),
-                child: _isSaving
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2.5))
-                    : Text(
-                        _isEdit
-                            ? 'Save Changes'
-                            : 'Create Link (${_selected.length})',
-                        style: GoogleFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700)),
-              ),
+            AdminPrimaryButton(
+              label: _isEdit
+                  ? 'Save Changes'
+                  : 'Create Link (${_selected.length})',
+              onPressed: _isSaving ? null : _save,
+              loading: _isSaving,
+              color: Canaan.teal,
+              icon: Icons.link_rounded,
             ),
           ],
         ),
@@ -929,6 +632,10 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
     final id = (student['id'] ?? '').toString();
     final checked = _selected.containsKey(id);
     final photo = LinkedStudentService.photoUrlOf(student);
+    final name = (student['full_name'] ?? '').toString();
+    final username = (student['username'] ?? '').toString();
+    final sid = (student['student_id_number'] ?? '').toString();
+    final section = LinkedStudentService.prettySection((student['section'] ?? '').toString());
     return GestureDetector(
       onTap: () => _toggle(student),
       child: Container(
@@ -936,64 +643,41 @@ class _GroupEditorSheetState extends State<_GroupEditorSheet> {
             horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: checked
-              ? const Color(0xFF0E9F6E).withValues(alpha: 0.08)
-              : Colors.white,
+              ? Canaan.teal.withValues(alpha: 0.08)
+              : Canaan.card,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
               color: checked
-                  ? const Color(0xFF0E9F6E)
-                  : Colors.grey.shade200,
+                  ? Canaan.teal
+                  : Canaan.border,
               width: checked ? 1.5 : 1),
         ),
         child: Row(children: [
           Checkbox(
             value: checked,
             onChanged: (_) => _toggle(student),
-            activeColor: const Color(0xFF0E9F6E),
+            activeColor: Canaan.teal,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(6)),
           ),
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: const Color(0xFF1565C0)
-                .withValues(alpha: 0.1),
-            backgroundImage:
-                photo.isNotEmpty ? NetworkImage(photo) : null,
-            onBackgroundImageError:
-                photo.isNotEmpty ? (_, _) {} : null,
-            child: photo.isEmpty
-                ? Text(
-                    LinkedStudentService.initialsOf(
-                        (student['full_name'] ?? '').toString()),
-                    style: GoogleFonts.poppins(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF1565C0)),
-                  )
-                : null,
-          ),
+          PersonAvatar(name: name, photoUrl: photo, color: Canaan.royal, radius: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text((student['full_name'] ?? '').toString(),
+                  Text(name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: const Color(0xFF111827))),
+                      style: Canaan.semi(14, color: Canaan.ink)),
                   const SizedBox(height: 2),
                   Text(
-                      '@${(student['username'] ?? '').toString()}'
-                      '${((student['student_id_number'] ?? '').toString().trim().isNotEmpty) ? '  •  ${(student['student_id_number'] ?? '').toString()}' : ''}'
-                      '  •  ${LinkedStudentService.prettySection((student['section'] ?? '').toString())}',
+                      '@$username'
+                      '${sid.trim().isNotEmpty ? '  •  $sid' : ''}'
+                      '  •  $section',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                          fontSize: 11.5,
-                          color: Colors.grey.shade500)),
+                      style: Canaan.meta(11.5)),
                 ]),
           ),
         ]),

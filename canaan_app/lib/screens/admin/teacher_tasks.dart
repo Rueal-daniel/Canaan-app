@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/task_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 import 'teacher_task_form.dart';
 
@@ -37,6 +38,8 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
   String _typeFilter = 'all';
 
   final List<StreamSubscription> _subs = [];
+  Timer? _refetchDebounce;
+  bool _fetching = false;
 
   @override
   void initState() {
@@ -48,10 +51,19 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _refetchDebounce?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
     super.dispose();
+  }
+
+  void _scheduleRefetch() {
+    _refetchDebounce?.cancel();
+    _refetchDebounce = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      _fetch(silent: true);
+    });
   }
 
   void _watch() {
@@ -61,8 +73,9 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
             .from(table)
             .stream(primaryKey: ['id'])
             .listen((_) {
-              if (mounted) _fetch(silent: true);
-            }));
+              if (!mounted) return;
+              _scheduleRefetch();
+            }, onError: (_) {}));
       } catch (_) {}
     }
 
@@ -71,6 +84,8 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
   }
 
   Future<void> _fetch({bool silent = false}) async {
+    if (_fetching) return;
+    _fetching = true;
     if (!silent && mounted) {
       setState(() {
         _isLoading = true;
@@ -96,19 +111,13 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
           _loadError = 'Could not load tasks. ($e)';
         });
       }
+    } finally {
+      _fetching = false;
     }
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   // -- filtering ------------------------------------------------------------------
@@ -174,45 +183,18 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
   }
 
   Future<void> _confirmDelete(TaskAssignment a) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20)),
-        title: Text('Delete Task?',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text(
-          '"${a.title}" and its assignments will be permanently removed.',
-          style: GoogleFonts.poppins(
-              fontSize: 14, color: Colors.grey.shade600),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Delete',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Delete Task?',
+      message: '"${a.title}" and its assignments will be permanently removed.',
+      confirmLabel: 'Delete',
+      danger: true,
     );
     if (yes != true) return;
     final ok = await TaskService.deleteTask(a.taskId);
     if (!mounted) return;
     _snack(ok ? 'Task deleted.' : 'Could not delete. Please try again.',
-        ok ? Colors.green : Colors.red);
+        ok ? Canaan.teal : Canaan.danger);
     if (ok) _fetch(silent: true);
   }
 
@@ -242,7 +224,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
             final text = msgController.text.trim();
             if (text.isEmpty) {
               _snack('Please write the warning message first.',
-                  Colors.orange);
+                  Canaan.warning);
               return;
             }
             if (sending) return;
@@ -265,12 +247,12 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                 if (!ctx.mounted) return;
                 setD(() => warnings = fresh);
                 _snack('⚠️ Warning sent to ${a.teacherName}.',
-                    Colors.green);
+                    Canaan.teal);
               } else {
-                _snack('Could not send. Please try again.', Colors.red);
+                _snack('Could not send. Please try again.', Canaan.danger);
               }
             } catch (_) {
-              _snack('Could not send. Please try again.', Colors.red);
+              _snack('Could not send. Please try again.', Canaan.danger);
             } finally {
               if (ctx.mounted) setD(() => sending = false);
             }
@@ -279,7 +261,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
           return AlertDialog(
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20)),
+        backgroundColor: Colors.white,
         title: Text(a.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w700, fontSize: 17)),
         content: SingleChildScrollView(
@@ -305,24 +290,26 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                     style: GoogleFonts.poppins(
                         fontSize: 13.5,
                         height: 1.6,
-                        color: const Color(0xFF374151))),
+                        color: Canaan.body)),
               ],
               // -- overdue warning box -----------------------------------
               if (a.overdue) ...[
                 const SizedBox(height: 14),
-                Container(height: 1, color: Colors.grey.shade200),
+                Container(height: 1, color: Canaan.border),
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     const Icon(Icons.warning_amber_rounded,
-                        color: Color(0xFFEF4444), size: 20),
+                        color: Canaan.danger, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text('Send Warning to Teacher',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.poppins(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF111827))),
+                              color: Canaan.ink)),
                     ),
                   ],
                 ),
@@ -331,7 +318,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                   'This task is ${TaskService.dueLabel(a.dueDate).toLowerCase()}. '
                   'Write a warning — it appears in the teacher\'s task instantly.',
                   style: GoogleFonts.poppins(
-                      fontSize: 12.5, color: Colors.grey.shade600),
+                      fontSize: 12.5, color: Canaan.muted),
                 ),
                 const SizedBox(height: 10),
                 if (warningsLoading)
@@ -343,7 +330,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                             width: 22,
                             child: CircularProgressIndicator(
                                 strokeWidth: 2.5,
-                                color: Color(0xFF1565C0)))),
+                                color: Canaan.royal))),
                   )
                 else if (warnings.isNotEmpty) ...[
                   for (final wmn in warnings)
@@ -352,11 +339,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444)
-                            .withValues(alpha: 0.06),
+                        color: Canaan.dangerTint,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                            color: const Color(0xFFEF4444)
+                            color: Canaan.danger
                                 .withValues(alpha: 0.25)),
                       ),
                       child: Column(
@@ -367,8 +353,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                               style: GoogleFonts.poppins(
                                   fontSize: 13,
                                   height: 1.5,
-                                  color:
-                                      const Color(0xFF111827))),
+                                  color: Canaan.ink)),
                           const SizedBox(height: 4),
                           Text(
                             TaskService.prettyDate(
@@ -376,7 +361,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                                     .toString()),
                             style: GoogleFonts.poppins(
                                 fontSize: 11,
-                                color: Colors.grey.shade500),
+                                color: Canaan.muted),
                           ),
                         ],
                       ),
@@ -387,24 +372,8 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                   maxLines: 3,
                   maxLength: 500,
                   style: GoogleFonts.poppins(fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText:
-                        'e.g. Please complete this task by tomorrow…',
-                    hintStyle: GoogleFonts.poppins(
-                        color: Colors.grey.shade400, fontSize: 13),
-                    filled: true,
-                    fillColor: const Color(0xFFF8FAFC),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide:
-                            BorderSide(color: Colors.grey.shade200)),
-                    focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                            color: Color(0xFFEF4444), width: 2)),
+                  decoration: adminFieldDecoration(
+                    hint: 'e.g. Please complete this task by tomorrow…',
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -425,10 +394,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                         style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w700)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFEF4444),
+                      backgroundColor: Canaan.danger,
                       foregroundColor: Colors.white,
                       disabledBackgroundColor:
-                          const Color(0xFFEF4444)
+                          Canaan.danger
                               .withValues(alpha: 0.5),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12)),
@@ -444,7 +413,7 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text('Close',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
+                style: GoogleFonts.poppins(color: Canaan.muted)),
           ),
           TextButton.icon(
             onPressed: () {
@@ -452,10 +421,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
               _openForm(existing: a);
             },
             icon: const Icon(Icons.edit_rounded,
-                size: 18, color: Color(0xFF1565C0)),
+                size: 18, color: Canaan.royal),
             label: Text('Edit',
                 style: GoogleFonts.poppins(
-                    color: const Color(0xFF1565C0),
+                    color: Canaan.royal,
                     fontWeight: FontWeight.w600)),
           ),
           TextButton.icon(
@@ -464,10 +433,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
               _confirmDelete(a);
             },
             icon: const Icon(Icons.delete_rounded,
-                size: 18, color: Color(0xFFEF4444)),
+                size: 18, color: Canaan.danger),
             label: Text('Delete',
                 style: GoogleFonts.poppins(
-                    color: const Color(0xFFEF4444),
+                    color: Canaan.danger,
                     fontWeight: FontWeight.w600)),
           ),
         ],
@@ -487,14 +456,14 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
             width: 88,
             child: Text(label,
                 style: GoogleFonts.poppins(
-                    fontSize: 12.5, color: Colors.grey.shade500)),
+                    fontSize: 12.5, color: Canaan.muted)),
           ),
           Expanded(
             child: Text(value.isEmpty ? '—' : value,
                 style: GoogleFonts.poppins(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: const Color(0xFF111827))),
+                    color: Canaan.ink)),
           ),
         ],
       ),
@@ -504,58 +473,39 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Teacher Tasks',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Teacher Tasks'),
       body: RefreshIndicator(
-        color: const Color(0xFF1565C0),
+        color: Canaan.royal,
         onRefresh: () => _fetch(),
         child: _isLoading
-            ? const Center(
-                child: CircularProgressIndicator(
-                    color: Color(0xFF1565C0)))
+            ? const AdminLoading()
             : _loadError != null
-                ? _errorState()
+                ? SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(20),
+                    child: AdminErrorState(
+                      message: _loadError ?? '',
+                      onRetry: () => _fetch(),
+                    ),
+                  )
                 : SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _headerCard(),
+                        const AdminHeader(
+                          icon: Icons.task_rounded,
+                          title: 'Teacher Tasks',
+                          subtitle: 'Assign work and monitor teacher progress.',
+                          accent: Canaan.royal,
+                        ),
                         const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: ElevatedButton.icon(
-                            onPressed: () => _openForm(),
-                            icon: const Icon(Icons.add_rounded, size: 22),
-                            label: Text('+ Add Teacher Task',
-                                style: GoogleFonts.poppins(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700)),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1565C0),
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14)),
-                              elevation: 0,
-                            ),
-                          ),
+                        AdminPrimaryButton(
+                          label: '+ Add Teacher Task',
+                          icon: Icons.add_rounded,
+                          onPressed: () => _openForm(),
                         ),
                         const SizedBox(height: 16),
                         _statsGrid(),
@@ -567,10 +517,16 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                           style: GoogleFonts.poppins(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF111827)),
+                              color: Canaan.ink),
                         ),
                         const SizedBox(height: 10),
-                        if (_visible.isEmpty) _emptyState(),
+                        if (_visible.isEmpty)
+                          const AdminEmpty(
+                            icon: Icons.task_outlined,
+                            title: 'No tasks found.',
+                            subtitle:
+                                'Tap + Add Teacher Task to assign the first one.',
+                          ),
                         for (final a in _visible) _taskCard(a),
                       ],
                     ),
@@ -579,103 +535,33 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
     );
   }
 
-  Widget _errorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off_rounded,
-                size: 48, color: Color(0xFFEF4444)),
-            const SizedBox(height: 12),
-            Text(_loadError ?? '',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                    fontSize: 13, color: Colors.grey.shade600)),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => _fetch(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                elevation: 0,
-              ),
-              child: Text('Retry',
-                  style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _headerCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0B2A5B), Color(0xFF1565C0)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1565C0).withValues(alpha: 0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.22),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(Icons.task_rounded,
-              color: Colors.white, size: 28),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Teacher Tasks',
-                    style: GoogleFonts.poppins(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-                const SizedBox(height: 4),
-                Text('Assign work and monitor teacher progress.',
-                    style: GoogleFonts.poppins(
-                        fontSize: 12.5,
-                        color: Colors.white.withValues(alpha: 0.9))),
-              ]),
-        ),
-      ]),
-    );
-  }
-
   Widget _statsGrid() {
     final cards = [
-      _stat('Total Tasks', '${_all.length}', Icons.task_rounded,
-          const Color(0xFF6366F1)),
-      _stat('Completed', '${_count(TaskService.statusCompleted)}',
-          Icons.check_circle_rounded, const Color(0xFF22C55E)),
-      _stat('Working', '${_count(TaskService.statusWorking)}',
-          Icons.hourglass_top_rounded, const Color(0xFFF59E0B)),
-      _stat('Not Completed',
-          '${_count(TaskService.statusNotCompleted)}',
-          Icons.radio_button_unchecked_rounded,
-          const Color(0xFFEF4444)),
-      _stat('Overdue', '$_overdue', Icons.warning_amber_rounded,
-          const Color(0xFFEF4444)),
+      StatCard(
+          label: 'Total Tasks',
+          value: '${_all.length}',
+          icon: Icons.task_rounded,
+          color: Canaan.violet),
+      StatCard(
+          label: 'Completed',
+          value: '${_count(TaskService.statusCompleted)}',
+          icon: Icons.check_circle_rounded,
+          color: Canaan.teal),
+      StatCard(
+          label: 'Working',
+          value: '${_count(TaskService.statusWorking)}',
+          icon: Icons.hourglass_top_rounded,
+          color: Canaan.warning),
+      StatCard(
+          label: 'Not Completed',
+          value: '${_count(TaskService.statusNotCompleted)}',
+          icon: Icons.radio_button_unchecked_rounded,
+          color: Canaan.danger),
+      StatCard(
+          label: 'Overdue',
+          value: '$_overdue',
+          icon: Icons.warning_amber_rounded,
+          color: Canaan.danger),
     ];
     return GridView.builder(
       shrinkWrap: true,
@@ -684,79 +570,28 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
         crossAxisCount: 3,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        mainAxisExtent: 104,
+        mainAxisExtent: 132,
       ),
       itemCount: cards.length,
       itemBuilder: (_, i) => cards[i],
     );
   }
 
-  Widget _stat(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Icon(icon, color: color, size: 20),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  style: GoogleFonts.poppins(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827),
-                      height: 1)),
-              Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                      fontSize: 11, color: Colors.grey.shade500)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _filters() {
-    return Container(
+    return AdminCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-      ),
       child: Column(
         children: [
-          TextField(
+          AdminSearchBar(
             controller: _searchController,
+            hint: 'Search title, teacher…',
             onChanged: (v) => setState(() => _search = v),
-            style: GoogleFonts.poppins(fontSize: 13.5),
-            decoration: InputDecoration(
-              hintText: 'Search title, teacher…',
-              prefixIcon: const Icon(Icons.search_rounded,
-                  color: Color(0xFF1565C0), size: 20),
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 10),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-            ),
+            onClear: _search.isNotEmpty
+                ? () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  }
+                : null,
           ),
           const SizedBox(height: 10),
           Row(
@@ -859,42 +694,9 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
       onChanged: onChanged,
       isExpanded: true,
       style:
-          GoogleFonts.poppins(fontSize: 12.5, color: const Color(0xFF111827)),
+          GoogleFonts.poppins(fontSize: 12.5, color: Canaan.ink),
       dropdownColor: Colors.white,
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: const Color(0xFFF8FAFC),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none),
-      ),
-    );
-  }
-
-  Widget _emptyState() {
-    return Container(
-      width: double.infinity,
-      padding:
-          const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-      decoration: BoxDecoration(
-          color: Colors.white, borderRadius: BorderRadius.circular(18)),
-      child: Column(children: [
-        Icon(Icons.task_outlined,
-            size: 52, color: Colors.grey.shade300),
-        const SizedBox(height: 12),
-        Text('No tasks found.',
-            style: GoogleFonts.poppins(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFF374151))),
-        const SizedBox(height: 4),
-        Text('Tap + Add Teacher Task to assign the first one.',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-                fontSize: 12.5, color: Colors.grey.shade500)),
-      ]),
+      decoration: adminFieldDecoration(),
     );
   }
 
@@ -904,23 +706,10 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
     final statusText = a.overdue
         ? 'Overdue'
         : TaskService.statusLabel(a.status);
-    return GestureDetector(
-      onTap: () => _viewDetails(a),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border(
-              left: BorderSide(color: color, width: 4)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2)),
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AdminCard(
+        onTap: () => _viewDetails(a),
         child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -946,14 +735,14 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                             style: GoogleFonts.poppins(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
-                                color: const Color(0xFF111827))),
+                                color: Canaan.ink)),
                         Text(
                           'Teacher: ${a.teacherName.isEmpty ? '—' : a.teacherName} · ${TaskService.prettySection(a.section)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.poppins(
                               fontSize: 12,
-                              color: Colors.grey.shade500),
+                              color: Canaan.muted),
                         ),
                       ],
                     ),
@@ -965,55 +754,55 @@ class _AdminTeacherTasksPageState extends State<AdminTeacherTasksPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _chip(
-                    statusText,
-                    color,
-                    TaskService.statusIcon(a.status,
-                        overdue: a.overdue),
-                  ),
-                  _chip('Due: ${TaskService.prettyDate(a.dueDate)}',
-                      Colors.grey.shade600, Icons.event_rounded),
-                  _chip(
-                      TaskService.dueLabel(a.dueDate),
-                      a.overdue
-                          ? const Color(0xFFEF4444)
+                  StatusPill(text: statusText, color: color),
+                  StatusPill(
+                      text: 'Due: ${TaskService.prettyDate(a.dueDate)}',
+                      color: Canaan.muted),
+                  StatusPill(
+                      text: TaskService.dueLabel(a.dueDate),
+                      color: a.overdue
+                          ? Canaan.danger
                           : a.dueSoon
-                              ? const Color(0xFFF59E0B)
-                              : Colors.grey.shade600,
-                      Icons.schedule_rounded),
+                              ? Canaan.warning
+                              : Canaan.muted),
                 ],
               ),
               if (a.isCompleted && a.completedAt.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(
                   'Completed: ${TaskService.prettyDate(a.completedAt)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.poppins(
-                      fontSize: 12, color: const Color(0xFF22C55E)),
+                      fontSize: 12, color: Canaan.teal),
                 ),
               ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  MiniAction(
+                    label: 'View',
+                    icon: Icons.visibility_rounded,
+                    color: Canaan.royal,
+                    onTap: () => _viewDetails(a),
+                  ),
+                  MiniAction(
+                    label: 'Edit',
+                    icon: Icons.edit_rounded,
+                    color: Canaan.violet,
+                    onTap: () => _openForm(existing: a),
+                  ),
+                  MiniAction(
+                    label: 'Delete',
+                    icon: Icons.delete_rounded,
+                    color: Canaan.danger,
+                    onTap: () => _confirmDelete(a),
+                  ),
+                ],
+              ),
             ]),
-      ),
-    );
-  }
-
-  Widget _chip(String text, Color color, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 5),
-          Text(text,
-              style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: color)),
-        ],
       ),
     );
   }

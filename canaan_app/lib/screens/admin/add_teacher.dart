@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../services/language_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Teachers → Add Teacher.
 ///
@@ -40,7 +42,7 @@ class _AddTeacherState extends State<AddTeacher> {
   }
 
   String _prettySection(String value) {
-    if (value == 'sub-junior') return 'Sub Junior';
+    if (value == 'sub-junior') return tr('sec_sub_full');
     return value[0].toUpperCase() + value.substring(1);
   }
 
@@ -59,28 +61,11 @@ class _AddTeacherState extends State<AddTeacher> {
         'status': 'active',
       });
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text('Teacher added successfully!', style: GoogleFonts.poppins()),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      adminSnack(context, tr('lbl_teacher_updated'), Canaan.teal);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: $e', style: GoogleFonts.poppins()),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      );
+      adminSnack(context, 'Error: $e', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -88,163 +73,122 @@ class _AddTeacherState extends State<AddTeacher> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF0F4F8),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(
-          'Add Teacher',
-          style: GoogleFonts.poppins(
-              fontWeight: FontWeight.w600, color: Colors.white),
-        ),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sectionHeader('PERSONAL INFORMATION'),
-              const SizedBox(height: 14),
-              _label('Full Name'),
-              _field(_fullName, 'e.g. David Williams'),
-              const SizedBox(height: 14),
-              _label('Email Address'),
-              _field(_email, 'e.g. david@email.com',
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (v) {
-                if (v == null || v.trim().isEmpty) return 'Required';
-                if (!v.contains('@')) return 'Enter a valid email';
-                return null;
-              }),
-              const SizedBox(height: 14),
-              _label('Mobile Number'),
-              _field(_phone, 'e.g. +1 234 567 890',
-                  keyboardType: TextInputType.phone),
-              const SizedBox(height: 14),
-              _label('Age'),
-              _field(_age, 'e.g. 30',
-                  keyboardType: TextInputType.number),
-              const SizedBox(height: 14),
-              _label('Section'),
-              _sectionDropdown(),
-              const SizedBox(height: 24),
-              _sectionHeader('LOGIN CREDENTIALS'),
-              const SizedBox(height: 14),
-              _label('Username'),
-              _field(_username, 'Unique username for login'),
-              const SizedBox(height: 14),
-              _label('Password'),
-              _passwordField(),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF8E1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                      color: const Color(0xFFFFA000).withValues(alpha: 0.3)),
+    return LangBuilder(
+      builder: (_) => Scaffold(
+        backgroundColor: Canaan.bg,
+        appBar: adminAppBar(tr('act_add_teacher')),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AdminHeader(
+                  icon: Icons.co_present_rounded,
+                  title: 'Add Teacher',
+                  subtitle: 'Enter the teacher details below.',
+                  accent: Canaan.royal,
                 ),
-                child: Row(
+                const SizedBox(height: 16),
+                const SectionTitle('PERSONAL INFORMATION'),
+                const SizedBox(height: 12),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label(tr('frm_full_name')),
+                      _field(_fullName, tr('ph_david_williams')),
+                      const SizedBox(height: 14),
+                      _label(tr('frm_email_address')),
+                      _field(_email, tr('ph_david_email'),
+                          keyboardType: TextInputType.emailAddress,
+                          validator: (v) {
+                        if (v == null || v.trim().isEmpty) return tr('c_required');
+                        if (!v.contains('@')) return tr('c_enter_valid_email');
+                        return null;
+                      }),
+                      const SizedBox(height: 14),
+                      _label(tr('frm_mobile_number')),
+                      _field(_phone, tr('ph_phone'),
+                          keyboardType: TextInputType.phone),
+                      const SizedBox(height: 14),
+                      _label(tr('frm_age')),
+                      _field(_age, tr('ph_age_30'),
+                          keyboardType: TextInputType.number),
+                      const SizedBox(height: 14),
+                      _label(tr('frm_section')),
+                      _sectionDropdown(),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const SectionTitle('LOGIN CREDENTIALS'),
+                const SizedBox(height: 12),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _label(tr('frm_username')),
+                      _field(_username, tr('ph_unique_username')),
+                      const SizedBox(height: 14),
+                      _label(tr('frm_password')),
+                      _passwordField(),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Canaan.warningTint,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Canaan.warning.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.warning_amber_rounded,
+                                color: Canaan.warning, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tr('ph_teacher_credentials'),
+                                style: Canaan.text(12.5, color: Canaan.amberDark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded,
-                        color: Color(0xFFFFA000), size: 20),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'The teacher will use these credentials to log in.',
-                        style: GoogleFonts.poppins(
-                            fontSize: 12.5,
-                            color: const Color(0xFF8D6E00)),
+                      child: AdminOutlineButton(
+                        label: tr('c_cancel'),
+                        color: Canaan.ink,
+                        onPressed:
+                            _isLoading ? null : () => Navigator.pop(context),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: AdminPrimaryButton(
+                        label: tr('act_add_teacher'),
+                        icon: Icons.person_add_rounded,
+                        loading: _isLoading,
+                        color: Canaan.warning,
+                        onPressed: _addTeacher,
                       ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 54,
-                      child: OutlinedButton(
-                        onPressed:
-                            _isLoading ? null : () => Navigator.pop(context),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF1A1A2E),
-                          side: BorderSide(color: Colors.grey.shade300),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                        ),
-                        child: Text('Cancel',
-                            style: GoogleFonts.poppins(
-                                fontSize: 15, fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: GestureDetector(
-                      onTap: _isLoading ? null : _addTeacher,
-                      child: Opacity(
-                        opacity: _isLoading ? 0.6 : 1.0,
-                        child: Container(
-                          height: 54,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(colors: [
-                              Color(0xFFFFA000),
-                              Color(0xFFFF6D00)
-                            ]),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 24,
-                                  width: 24,
-                                  child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2.5),
-                                )
-                              : Text('Add Teacher',
-                                  style: GoogleFonts.poppins(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-            ],
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(String text) {
-    return Text(
-      text,
-      style: GoogleFonts.poppins(
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 1.2,
-        color: Colors.grey.shade500,
       ),
     );
   }
@@ -258,14 +202,14 @@ class _AddTeacherState extends State<AddTeacher> {
           style: GoogleFonts.poppins(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: const Color(0xFF1A1A2E)),
+              color: Canaan.ink),
           children: [
             TextSpan(
               text: ' *',
               style: GoogleFonts.poppins(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Colors.red),
+                  color: Canaan.danger),
             ),
           ],
         ),
@@ -282,63 +226,27 @@ class _AddTeacherState extends State<AddTeacher> {
     return TextFormField(
       controller: controller,
       keyboardType: keyboardType,
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle:
-            GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
-        errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Colors.red)),
-      ),
+      style: Canaan.text(14),
+      decoration: adminFieldDecoration(hint: hint),
       validator: validator ??
-          (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+          (v) => v == null || v.trim().isEmpty ? tr('c_required') : null,
     );
   }
 
   Widget _sectionDropdown() {
     return DropdownButtonFormField<String>(
       initialValue: _section,
-      style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1A1A2E)),
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      ),
+      style: Canaan.text(14),
+      decoration: adminFieldDecoration(),
+      dropdownColor: Colors.white,
       items: const [
         DropdownMenuItem(value: 'sub-junior', child: Text('Sub Junior')),
         DropdownMenuItem(value: 'junior', child: Text('Junior')),
         DropdownMenuItem(value: 'senior', child: Text('Senior')),
       ],
       selectedItemBuilder: (context) => ['sub-junior', 'junior', 'senior']
-          .map((v) => Text(_prettySection(v),
-              style: GoogleFonts.poppins(
-                  fontSize: 14, color: const Color(0xFF1A1A2E))))
+          .map((v) => Text(tr('sec_sub_full'),
+              style: Canaan.text(14)))
           .toList(),
       onChanged: (v) => setState(() => _section = v!),
     );
@@ -348,34 +256,14 @@ class _AddTeacherState extends State<AddTeacher> {
     return TextFormField(
       controller: _password,
       obscureText: _obscurePassword,
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: 'Min 6 characters',
-        hintStyle:
-            GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
-        errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Colors.red)),
+      style: Canaan.text(14),
+      decoration: adminFieldDecoration(hint: tr('ph_min_6_chars')).copyWith(
         suffixIcon: IconButton(
           icon: Icon(
             _obscurePassword
                 ? Icons.visibility_off_outlined
                 : Icons.visibility_outlined,
-            color: Colors.grey.shade400,
+            color: Canaan.muted,
             size: 22,
           ),
           onPressed: () =>
@@ -383,8 +271,8 @@ class _AddTeacherState extends State<AddTeacher> {
         ),
       ),
       validator: (v) {
-        if (v == null || v.trim().isEmpty) return 'Required';
-        if (v.trim().length < 6) return 'Min 6 characters';
+        if (v == null || v.trim().isEmpty) return tr('c_required');
+        if (v.trim().length < 6) return tr('c_min_6_chars');
         return null;
       },
     );

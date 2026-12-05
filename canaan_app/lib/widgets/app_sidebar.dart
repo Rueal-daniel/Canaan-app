@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'about_canaan.dart';
+import 'admin_premium.dart';
+import 'animations.dart';
 import '../screens/change_credentials_page.dart';
 import '../screens/leaderboard_page.dart';
 import '../screens/profile_page.dart';
@@ -10,17 +12,14 @@ import '../screens/settings_page.dart';
 import '../screens/student/my_student_id.dart';
 import '../screens/student/my_update.dart';
 import '../services/language_service.dart';
+import '../services/version_service.dart';
 import 'dashboard_design.dart' show dashInitials;
 
 /// Common dashboard drawer for Admin / Teacher / Student.
 ///
-/// Holds ONLY the profile box on top and the About Canaan button —
-/// no navigation items. The dashboard body behind it is left
-/// completely untouched.
-///
-/// The profile box also shows the person's permanent ID number
-/// (C-… / T-… / A-…) fetched from their own table row. Students can
-/// tap it to open their digital ID card.
+/// Profile header (logo, school name, avatar, name, role, ID chip),
+/// the same navigation items in the same order with the same routes,
+/// and the About Canaan button anchored at the bottom.
 class CanaanSidebar extends StatefulWidget {
   final List<Color> gradient;
   final String fullName;
@@ -33,6 +32,9 @@ class CanaanSidebar extends StatefulWidget {
 
   /// Supabase row id of this person — used to load their ID number.
   final String userId;
+
+  /// Optional label of the currently active item (highlighted).
+  final String activeLabel;
   const CanaanSidebar({
     super.key,
     required this.gradient,
@@ -41,6 +43,7 @@ class CanaanSidebar extends StatefulWidget {
     required this.role,
     this.photoUrl,
     this.userId = '',
+    this.activeLabel = '',
   });
 
   @override
@@ -49,6 +52,7 @@ class CanaanSidebar extends StatefulWidget {
 
 class _CanaanSidebarState extends State<CanaanSidebar> {
   String _idNumber = '';
+  String _versionText = 'Canaan Sunday School · v1.1.0 (0)';
 
   String get _role => widget.role.trim().toLowerCase();
 
@@ -74,6 +78,13 @@ class _CanaanSidebarState extends State<CanaanSidebar> {
   void initState() {
     super.initState();
     _fetchIdNumber();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final text = await VersionService.sidebarFooterText();
+    if (!mounted) return;
+    setState(() => _versionText = text);
   }
 
   @override
@@ -121,339 +132,365 @@ class _CanaanSidebarState extends State<CanaanSidebar> {
     );
   }
 
+  void _go(Widget page) {
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final items = <_NavItem>[
+      _NavItem(
+        icon: Icons.person_rounded,
+        label: tr('nav_profile'),
+        color: Canaan.teal,
+        onTap: () => _go(ProfilePage(
+          role: role,
+          fallbackName: fullName,
+          photoUrl: photoUrl,
+          userId:
+              widget.userId.trim().isEmpty ? null : widget.userId.trim(),
+        )),
+      ),
+      if (role == 'teacher' || role == 'student')
+        _NavItem(
+          icon: Icons.manage_accounts_rounded,
+          label: tr('nav_change_credentials'),
+          color: Canaan.amberDark,
+          onTap: () => _go(ChangeCredentialsPage(
+            role: role,
+            fullName: fullName,
+          )),
+        ),
+      _NavItem(
+        icon: Icons.settings_rounded,
+        label: tr('nav_settings'),
+        color: Canaan.violet,
+        onTap: () => _go(SettingsPage(
+          role: role,
+          userId: widget.userId,
+          fullName: fullName,
+          gradient: gradient,
+        )),
+      ),
+      if (_role == 'student')
+        _NavItem(
+          icon: Icons.assignment_rounded,
+          label: tr('nav_my_update'),
+          color: Canaan.royal,
+          onTap: () => _go(StudentMyUpdatePage(
+            fullName: fullName,
+            studentId: widget.userId.trim().isEmpty
+                ? null
+                : widget.userId.trim(),
+          )),
+        ),
+      _NavItem(
+        icon: Icons.leaderboard_rounded,
+        label: 'Leaderboard',
+        color: Canaan.amberDark,
+        onTap: () => _go(LeaderboardPage(
+          role: _role,
+          userId: widget.userId,
+        )),
+      ),
+    ];
+
     return LangBuilder(
       builder: (_) => Drawer(
-      backgroundColor: const Color(0xFFF4F6FB),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
-      ),
-      child: SafeArea(
-        child: Column(
-          children: [
-            // -- modern rounded profile box ----------------------------------
-            // Students can tap it to open their digital ID card.
-            GestureDetector(
-              onTap: _role == 'student' ? _openMyId : null,
-              child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(14, 14, 14, 6),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 18),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: gradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.horizontal(right: Radius.circular(24)),
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // -- brand + profile header ----------------------------------
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Canaan.navy,
+                  borderRadius: BorderRadius.circular(20),
                 ),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: gradient.last.withValues(alpha: 0.35),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(children: [
-                Container(
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.6),
-                        width: 2),
-                  ),
-                  child: CircleAvatar(
-                    radius: 26,
-                    backgroundColor:
-                        Colors.white.withValues(alpha: 0.2),
-                    backgroundImage:
-                        photoUrl != null && photoUrl!.isNotEmpty
-                            ? NetworkImage(photoUrl!)
-                            : null,
-                    onBackgroundImageError:
-                        photoUrl != null && photoUrl!.isNotEmpty
-                            ? (_, _) {}
-                            : null,
-                    child: photoUrl == null || photoUrl!.isEmpty
-                        ? Text(dashInitials(fullName),
-                            style: GoogleFonts.poppins(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white))
-                        : null,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Text(fullName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.poppins(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white)),
-                        const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 3),
+                          padding: const EdgeInsets.all(5),
                           decoration: BoxDecoration(
-                            color:
-                                Colors.white.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(20),
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset(
+                              'images/canaan logo.png',
+                              width: 28,
+                              height: 28,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Icon(
+                                  Icons.church_rounded,
+                                  size: 26,
+                                  color: Canaan.navy),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text('Canaan Sunday School',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    GestureDetector(
+                      onTap: _role == 'student' ? _openMyId : null,
+                      child: Row(children: [
+                        Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
                             border: Border.all(
                                 color: Colors.white
-                                    .withValues(alpha: 0.25)),
+                                    .withValues(alpha: 0.6),
+                                width: 2),
                           ),
-                          child: Text(_roleLabel,
-                              style: GoogleFonts.poppins(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white)),
+                          child: CircleAvatar(
+                            radius: 24,
+                            backgroundColor: Colors.white
+                                .withValues(alpha: 0.2),
+                            backgroundImage:
+                                photoUrl != null && photoUrl!.isNotEmpty
+                                    ? NetworkImage(photoUrl!)
+                                    : null,
+                            onBackgroundImageError:
+                                photoUrl != null &&
+                                        photoUrl!.isNotEmpty
+                                    ? (_, _) {}
+                                    : null,
+                            child: photoUrl == null ||
+                                    photoUrl!.isEmpty
+                                ? Text(dashInitials(fullName),
+                                    style: GoogleFonts.poppins(
+                                        fontSize: 19,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white))
+                                : null,
+                          ),
                         ),
-                        // Permanent Student ID number (students only).
-                        if (_role == 'student' &&
-                            widget.userId.trim().isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white
-                                  .withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                  color: Colors.white
-                                      .withValues(alpha: 0.25)),
-                            ),
-                            child: Text(
-                              _idNumber.isEmpty
-                                  ? 'ID  PENDING'
-                                  : 'ID  $_idNumber',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1,
-                                  color: Colors.white)),
-                          ),
-                        ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                              children: [
+                                Text(fullName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.poppins(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.white)),
+                                const SizedBox(height: 4),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.16),
+                                    borderRadius:
+                                        BorderRadius.circular(20),
+                                  ),
+                                  child: Text(_roleLabel,
+                                      style: GoogleFonts.poppins(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white)),
+                                ),
+                                if (_role == 'student' &&
+                                    widget.userId
+                                        .trim()
+                                        .isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Container(
+                                    padding:
+                                        const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white
+                                          .withValues(alpha: 0.16),
+                                      borderRadius:
+                                          BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                        _idNumber.isEmpty
+                                            ? 'ID  PENDING'
+                                            : 'ID  $_idNumber',
+                                        style: GoogleFonts.poppins(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1,
+                                            color: Colors.white)),
+                                  ),
+                                ],
+                              ]),
+                        ),
                       ]),
+                    ),
+                  ],
                 ),
-              ]),
               ),
-            ),
-            // -- About Canaan, right below the profile box --------------------
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-              child: _SidebarButton(
-                icon: Icons.church_rounded,
-                label: tr('nav_about'),
-                gradient: const [Color(0xFF0B2A5B), Color(0xFF1565C0)],
-                onTap: () {
-                  Navigator.pop(context);
-                  showAboutCanaan(context);
-                },
-              ),
-            ),
-            // -- Profile: this person's full details ---------------------------
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-              child: _SidebarButton(
-                icon: Icons.person_rounded,
-                label: tr('nav_profile'),
-                gradient: const [Color(0xFF065F46), Color(0xFF10B981)],
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ProfilePage(
-                        role: role,
-                        fallbackName: fullName,
-                        photoUrl: photoUrl,
-                        userId: widget.userId.trim().isEmpty
-                            ? null
-                            : widget.userId.trim(),
+              // -- scrollable navigation items ------------------------------
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: FadeInSlide(
+                      index: i,
+                      child: _SidebarTile(
+                        item: items[i],
+                        active: widget.activeLabel.trim().isNotEmpty &&
+                            widget.activeLabel.trim() ==
+                                items[i].label,
                       ),
                     ),
-                  );
-                },
+                  ),
+                ),
               ),
-            ),
-            // -- Change Credentials (teacher & student only) --------------------
-            if (role == 'teacher' || role == 'student')
+              // -- About Canaan pinned at the bottom --------------------------
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                child: _SidebarButton(
-                  icon: Icons.manage_accounts_rounded,
-                  label: tr('nav_change_credentials'),
-                  gradient: const [Color(0xFFB45309), Color(0xFFF59E0B)],
-                  onTap: () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ChangeCredentialsPage(
-                          role: role,
-                          fullName: fullName,
-                        ),
-                      ),
-                    );
-                  },
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                child: _SidebarTile(
+                  item: _NavItem(
+                    icon: Icons.church_rounded,
+                    label: tr('nav_about'),
+                    color: Canaan.navy,
+                    onTap: () {
+                      Navigator.pop(context);
+                      showAboutCanaan(context);
+                    },
+                  ),
+                  active: false,
                 ),
-              )
-            else
-              const SizedBox.shrink(),
-            // -- Settings (Admin, Teacher & Student) ---------------------------
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-              child: _SidebarButton(
-                icon: Icons.settings_rounded,
-                label: tr('nav_settings'),
-                gradient: const [Color(0xFF4C1D95), Color(0xFF8B5CF6)],
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SettingsPage(
-                        role: role,
-                        userId: widget.userId,
-                        fullName: fullName,
-                        gradient: gradient,
-                      ),
-                    ),
-                  );
-                },
               ),
-            ),
-            // -- My Update (students only) -------------------------------------
-            if (_role == 'student')
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                child: _SidebarButton(
-                  icon: Icons.assignment_rounded,
-                  label: tr('nav_my_update'),
-                  gradient: const [Color(0xFF1E3A8A), Color(0xFF3B82F6)],
-                  onTap: () {
-                    Navigator.pop(context);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => StudentMyUpdatePage(
-                          fullName: fullName,
-                          studentId: widget.userId.trim().isEmpty
-                              ? null
-                              : widget.userId.trim(),
-                        ),
-                      ),
-                    );
-                  },
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  _versionText,
+                  style: GoogleFonts.poppins(
+                      fontSize: 11, color: Canaan.muted),
                 ),
               ),
-            // -- Leaderboard (Admin, Teacher & Student) ------------------------
-            // Appended last: existing sidebar items above are untouched.
-            // Scope is resolved server-side inside the page from userId,
-            // so teachers/students can only ever see their own section.
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                  14, 10, 14, _role == 'student' ? 14 : 0),
-              child: _SidebarButton(
-                icon: Icons.leaderboard_rounded,
-                label: 'Leaderboard',
-                gradient: const [Color(0xFFB45309), Color(0xFFF59E0B)],
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LeaderboardPage(
-                        role: _role,
-                        userId: widget.userId,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (_role != 'student')
-              const SizedBox(height: 14),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
 
-/// Gradient action button with press feedback, used for About Canaan
-/// and Profile.
-class _SidebarButton extends StatefulWidget {
+class _NavItem {
   final IconData icon;
   final String label;
-  final List<Color> gradient;
+  final Color color;
   final VoidCallback onTap;
-  const _SidebarButton({
+  const _NavItem({
     required this.icon,
     required this.label,
-    required this.gradient,
+    required this.color,
     required this.onTap,
   });
-
-  @override
-  State<_SidebarButton> createState() => _SidebarButtonState();
 }
 
-class _SidebarButtonState extends State<_SidebarButton> {
+/// Premium navigation tile with press feedback and active indication.
+class _SidebarTile extends StatefulWidget {
+  final _NavItem item;
+  final bool active;
+  const _SidebarTile({required this.item, required this.active});
+
+  @override
+  State<_SidebarTile> createState() => _SidebarTileState();
+}
+
+class _SidebarTileState extends State<_SidebarTile> {
   bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
+    final item = widget.item;
     return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
-      elevation: 0,
+      color: widget.active
+          ? Canaan.navy.withValues(alpha: 0.07)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        onTap: widget.onTap,
+        onTap: item.onTap,
         onTapDown: (_) => setState(() => _pressed = true),
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
-        onHover: (v) => setState(() => _pressed = v),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         child: AnimatedScale(
-          scale: _pressed ? 0.97 : 1.0,
+          scale: _pressed ? 0.98 : 1.0,
           duration: const Duration(milliseconds: 120),
           child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(
-                horizontal: 16, vertical: 14),
+                horizontal: 12, vertical: 11),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: widget.gradient),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: widget.gradient.last.withValues(alpha: 0.3),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: widget.active
+                    ? Canaan.navy.withValues(alpha: 0.25)
+                    : Canaan.border,
+              ),
             ),
-            child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(widget.icon, color: Colors.white, size: 20),
-                  const SizedBox(width: 10),
-                  Text(widget.label,
-                      style: GoogleFonts.poppins(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                ]),
+            child: Row(children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: item.color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(item.icon, color: item.color, size: 19),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Canaan.ink)),
+              ),
+              if (widget.active)
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: Canaan.navy,
+                    shape: BoxShape.circle,
+                  ),
+                )
+              else
+                const Icon(Icons.chevron_right_rounded,
+                    color: Canaan.muted, size: 19),
+            ]),
           ),
         ),
       ),

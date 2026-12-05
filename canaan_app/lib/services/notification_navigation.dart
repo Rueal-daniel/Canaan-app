@@ -13,6 +13,8 @@ import '../screens/admin/credential_requests.dart';
 import '../screens/admin/download_center.dart';
 import '../screens/admin/events_calendar.dart';
 import '../screens/admin/prayer_requests.dart';
+import '../screens/admin/attendance_warnings.dart' as admin_warnings;
+import '../screens/teacher/attendance_warnings.dart' as teacher_warnings;
 import '../screens/admin/school_gallery.dart';
 import '../screens/admin/student_update.dart';
 import '../screens/admin/leave_applications.dart';
@@ -42,6 +44,7 @@ import '../screens/teacher/prayer_requests.dart';
 import '../screens/teacher/lesson_plan.dart';
 import '../screens/teacher/memory_verse.dart';
 import '../screens/teacher/my_attendance.dart';
+import '../screens/teacher/my_teaching_schedule.dart';
 import '../screens/teacher/notice_board.dart';
 import '../screens/teacher/student_applications.dart';
 import '../screens/teacher/teacher_tasks.dart';
@@ -301,11 +304,40 @@ class NotificationNavigation {
           return;
         }
         break;
+      case NotificationService.destMyTeachingSchedule:
+        if (r == 'teacher') {
+          if (tid.isEmpty) {
+            _deny(context, 'Could not identify teacher account');
+            return;
+          }
+          page = TeacherMyTeachingSchedulePage(
+            teacherId: tid,
+            teacherName: tname,
+          );
+        } else {
+          return;
+        }
+        break;
       case NotificationService.destAppUpdate:
         // Update popup for every role (only shows when the published
         // versionCode exceeds the installed one, otherwise confirms).
         await showAppUpdateIfAvailable(context, announceUpToDate: true);
         return;
+      case NotificationService.destAttendanceWarnings:
+        if (r == 'admin') {
+          page = const admin_warnings.AdminAttendanceWarningsPage();
+        } else if (r == 'teacher') {
+          if (sec.isEmpty) {
+            _deny(context, 'No section assigned yet');
+            return;
+          }
+          page = teacher_warnings.TeacherAttendanceWarningsPage(
+            section: sec,
+          );
+        } else {
+          return;
+        }
+        break;
       default:
         // dashboard / website_update / unknown: already marked read,
         // nothing further to open.

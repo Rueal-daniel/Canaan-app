@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/leave_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 
 /// Admin → Students → Student Application.
@@ -91,6 +91,7 @@ class _AdminStudentApplicationsPageState
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -99,7 +100,12 @@ class _AdminStudentApplicationsPageState
         minChildSize: 0.5,
         maxChildSize: 0.92,
         expand: false,
-        builder: (ctx, controller) => SingleChildScrollView(
+        builder: (ctx, controller) => Container(
+          decoration: const BoxDecoration(
+            color: Canaan.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SingleChildScrollView(
           controller: controller,
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -110,15 +116,14 @@ class _AdminStudentApplicationsPageState
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
+                        color: Canaan.border,
                         borderRadius: BorderRadius.circular(2))),
               ),
               const SizedBox(height: 20),
               Text('📨 ${(m['student_name'] ?? '').toString()} — Leave Application',
-                  style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827))),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.title(18)),
               const SizedBox(height: 12),
               _kv('Section',
                   LeaveService.prettySection(m['section']?.toString())),
@@ -133,10 +138,7 @@ class _AdminStudentApplicationsPageState
                       m['sent_to_teacher_at']?.toString())),
               const SizedBox(height: 12),
               Text('Description',
-                  style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF6B7280))),
+                  style: Canaan.semi(13, color: Canaan.muted)),
               const SizedBox(height: 6),
               Container(
                 width: double.infinity,
@@ -144,56 +146,38 @@ class _AdminStudentApplicationsPageState
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
+                  border: Border.all(color: Canaan.border),
                 ),
                 child: Text((m['description'] ?? '').toString(),
-                    style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        height: 1.6,
-                        color: const Color(0xFF1F2937))),
+                    style: Canaan.text(14, color: Canaan.ink)),
               ),
               if ((m['admin_comment'] ?? '').toString().trim().isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text('Admin Comment',
-                    style: GoogleFonts.poppins(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF6B7280))),
+                    style: Canaan.semi(13, color: Canaan.muted)),
                 const SizedBox(height: 6),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF22C55E)
-                        .withValues(alpha: 0.06),
+                    color: Canaan.teal.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Canaan.border),
                   ),
                   child: Text((m['admin_comment'] ?? '').toString(),
-                      style: GoogleFonts.poppins(
-                          fontSize: 13.5,
-                          color: const Color(0xFF1F2937))),
+                      style: Canaan.text(13.5, color: Canaan.ink)),
                 ),
               ],
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF1565C0),
-                    side: const BorderSide(color: Color(0xFF1565C0)),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text('Close',
-                      style:
-                          GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                ),
+              AdminOutlineButton(
+                label: 'Close',
+                onPressed: () => Navigator.pop(ctx),
+                color: Canaan.royal,
               ),
               const SizedBox(height: 12),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -206,15 +190,15 @@ class _AdminStudentApplicationsPageState
         SizedBox(
           width: 140,
           child: Text(label,
-              style: GoogleFonts.poppins(
-                  fontSize: 12.5, color: const Color(0xFF6B7280))),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Canaan.text(12.5, color: Canaan.muted)),
         ),
         Expanded(
           child: Text(value.isEmpty ? '—' : value,
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF111827))),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Canaan.semi(13.5, color: Canaan.ink)),
         ),
       ]),
     );
@@ -223,56 +207,30 @@ class _AdminStudentApplicationsPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Student Application',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontSize: 17)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Student Application'),
       body: RefreshIndicator(
         onRefresh: () => _fetchAll(),
-        color: const Color(0xFF1565C0),
+        color: Canaan.royal,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Approved & sent to teachers',
-                  style: GoogleFonts.poppins(
-                      fontSize: 13.5, color: Colors.grey.shade600)),
-              const SizedBox(height: 12),
+              const AdminHeader(
+                icon: Icons.send_rounded,
+                title: 'Student Application',
+                subtitle: 'Approved & sent to teachers',
+                accent: Canaan.royal,
+              ),
+              const SizedBox(height: 16),
               if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.only(top: 60),
-                  child: Center(
-                      child: CircularProgressIndicator(
-                          color: Color(0xFF1565C0))),
-                )
+                const AdminLoading(topPadding: 60)
               else if (_loadError != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18)),
-                  child: Text(_loadError!,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                          fontSize: 13, color: Colors.grey.shade600)),
+                AdminErrorState(
+                  message: _loadError!,
+                  onRetry: () => _fetchAll(),
                 )
               else
                 for (final s in _sections) ...[
@@ -289,84 +247,63 @@ class _AdminStudentApplicationsPageState
   Widget _sectionBlock(String section) {
     final items = _forSection(section);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Container(
-            width: 4,
-            height: 20,
-            decoration: BoxDecoration(
-                color: const Color(0xFF1565C0),
-                borderRadius: BorderRadius.circular(2))),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(LeaveService.prettySection(section),
-              style: GoogleFonts.poppins(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF111827))),
-        ),
-        Text('${items.length}',
-            style: GoogleFonts.poppins(
-                fontSize: 13, color: Colors.grey.shade500)),
-      ]),
+      SectionTitle(
+        LeaveService.prettySection(section),
+        accent: Canaan.royal,
+        trailing: Text('${items.length}',
+            style: Canaan.meta(13)),
+      ),
       const SizedBox(height: 10),
       if (items.isEmpty)
-        Container(
-          width: double.infinity,
+        AdminCard(
           padding:
               const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-          decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16)),
           child: Text('Nothing sent yet.',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade500)),
+              style: Canaan.text(13, color: Canaan.muted)),
         )
       else
         for (final m in items) ...[
           FadeInSlide(
             index: 0,
-            child: GestureDetector(
+            child: AdminCard(
               onTap: () => _viewApplication(m),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 2)),
-                  ],
-                ),
-                child: Row(children: [
-                  const Icon(Icons.send_rounded,
-                      size: 20, color: Color(0xFF22C55E)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${(m['student_name'] ?? '').toString()} — Leave Application',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF111827))),
-                          const SizedBox(height: 2),
-                          Text(
-                              'From: ${LeaveService.prettyDate(m['from_date']?.toString())}',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 12.5,
-                                  color: Colors.grey.shade600)),
-                        ]),
+              padding: const EdgeInsets.all(16),
+              radius: 16,
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: Canaan.teal.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const Icon(Icons.arrow_forward_ios_rounded,
-                      size: 16, color: Colors.grey),
-                ]),
-              ),
+                  child: const Icon(Icons.send_rounded,
+                      size: 20, color: Canaan.teal),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                            '${(m['student_name'] ?? '').toString()} — Leave Application',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Canaan.semi(14.5, color: Canaan.ink)),
+                        const SizedBox(height: 2),
+                        Text(
+                            'From: ${LeaveService.prettyDate(m['from_date']?.toString())}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Canaan.meta(12.5)),
+                      ]),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_ios_rounded,
+                    size: 16, color: Canaan.muted),
+              ]),
             ),
           ),
           const SizedBox(height: 8),

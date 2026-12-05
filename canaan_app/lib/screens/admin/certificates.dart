@@ -300,7 +300,7 @@ class _AdminCertificatesPageState extends State<AdminCertificatesPage> {
       certificateDate: dateController.text,
     );
     if (!mounted) return;
-    if (ok) {
+    if (ok == 'ok') {
       _snack('Draft updated.', const Color(0xFF0E9F6E));
       _loadAll(silent: true);
     } else {
@@ -346,7 +346,7 @@ class _AdminCertificatesPageState extends State<AdminCertificatesPage> {
     final ok = await CertificateService.publish(
         (cert['id'] ?? '').toString());
     if (!mounted) return;
-    if (ok) {
+    if (ok == true) {
       _snack('Published — student notified.', const Color(0xFF0E9F6E));
       _loadAll(silent: true);
     } else {
@@ -358,7 +358,7 @@ class _AdminCertificatesPageState extends State<AdminCertificatesPage> {
     final ok = await CertificateService.unpublish(
         (cert['id'] ?? '').toString());
     if (!mounted) return;
-    if (ok) {
+    if (ok == true) {
       _snack('Moved back to Draft (hidden from student).',
           const Color(0xFF0E9F6E));
       _loadAll(silent: true);

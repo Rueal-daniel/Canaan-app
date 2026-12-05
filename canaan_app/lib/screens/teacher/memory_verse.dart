@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../services/lesson_plan_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/recitation_service.dart';
 import '../../services/seen_store.dart';
@@ -47,12 +48,16 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
   // Today's sent-report status per verse: verseId -> status.
   // pending/approved locks the recitation button.
   Map<int, String> _todayLocks = {};
+  // Verses whose recitation tracking has been completed (report sent/approved):
+  // verseId -> true. Used to hide Delete and show Saved status.
+  Map<int, bool> _recitationCompleted = {};
 
   @override
   void initState() {
     super.initState();
     _fetchVerses();
     _fetchLocks();
+    _fetchRecitationCompletion();
   }
 
   @override
@@ -154,6 +159,36 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
     } catch (_) {}
   }
 
+  /// Loads all sent reports to determine which verses have completed
+  /// recitation tracking (report pending/approved).
+  /// For admin view: loads every verse's reports across sections.
+  /// For teacher view: loads only this teacher's reports.
+  /// Once completed, Delete is hidden and a Saved status is shown.
+  Future<void> _fetchRecitationCompletion() async {
+    if (widget.teacherId.isEmpty && !_adminView) return;
+    try {
+      var query = _client
+          .from('memory_verse_reports')
+          .select('verse_id, status');
+      if (!_adminView && widget.teacherId.isNotEmpty) {
+        query = query.eq('teacher_id', widget.teacherId);
+      }
+      final rows = await query;
+      final completed = <int, bool>{};
+      for (final r in (rows as List)) {
+        final verseId = int.tryParse((r['verse_id'] ?? '').toString());
+        if (verseId != null) {
+          final st = RecitationService.norm(r['status']?.toString());
+          if (st == RecitationService.pending ||
+              st == RecitationService.approved) {
+            completed[verseId] = true;
+          }
+        }
+      }
+      if (mounted) setState(() => _recitationCompleted = completed);
+    } catch (_) {}
+  }
+
   /// Locked when today's report is sent (pending) or approved.
   /// A rejected report unlocks for correction + resubmission.
   bool _isVerseLocked(Map<String, dynamic> v) {
@@ -162,6 +197,14 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
     final st = _todayLocks[verseId] ?? '';
     return st == RecitationService.pending ||
         st == RecitationService.approved;
+  }
+
+  /// True when this verse's recitation tracking has been completed
+  /// (a sent/approved report exists for this verse + teacher).
+  bool _isRecitationCompleted(Map<String, dynamic> v) {
+    final verseId = (v['id'] as num?)?.toInt();
+    if (verseId == null) return false;
+    return _recitationCompleted[verseId] == true;
   }
 
   void _showAlreadyDonePopup() {
@@ -282,6 +325,13 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
     return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
   }
 
+  /// The upcoming Saturday date (Sunday School operates on Saturday).
+  /// New memory verses are assigned to this Saturday.
+  String _upcomingSaturdayStr() {
+    final sat = LessonPlanService.upcomingSaturday();
+    return '${sat.year}-${sat.month.toString().padLeft(2, '0')}-${sat.day.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final reference = _referenceController.text.trim();
@@ -293,7 +343,7 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
         'verse_reference': reference,
         'content': text,
         'section': widget.section,
-        'date': _todayStr(),
+        'date': _upcomingSaturdayStr(),
         'teacher_name': widget.teacherName,
       };
       if (widget.teacherId.isNotEmpty) {
@@ -809,6 +859,7 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
         final v = _verses[i];
         final date = _prettyDate(
             (v['date'] ?? v['created_at'])?.toString());
+        final completed = _isRecitationCompleted(v);
         return Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -863,7 +914,7 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${(v['teacher_name'] ?? '').toString()}${date.isNotEmpty ? ' • $date' : ''}',
+                      '${(v['teacher_name'] ?? '').toString()}${date.isNotEmpty ? ' • ${completed ? 'Saturday, $date' : date}' : ''}',
                       style: GoogleFonts.poppins(
                           fontSize: 12, color: Colors.grey.shade500),
                     ),
@@ -874,12 +925,36 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
                     tooltip: 'Edit',
                     onPressed: () => _editDialog(v),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_rounded,
-                        color: Colors.red, size: 20),
-                    tooltip: 'Delete',
-                    onPressed: () => _confirmDelete(v),
-                  ),
+                  if (_isRecitationCompleted(v))
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF22C55E)
+                            .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.check_rounded,
+                              color: Color(0xFF15803D), size: 16),
+                          const SizedBox(width: 4),
+                          Text('Saved',
+                              style: GoogleFonts.poppins(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF15803D))),
+                        ],
+                      ),
+                    )
+                  else
+                    IconButton(
+                      icon: const Icon(Icons.delete_rounded,
+                          color: Colors.red, size: 20),
+                      tooltip: 'Delete',
+                      onPressed: () => _confirmDelete(v),
+                    ),
                 ],
               ),
               if (!_adminView) ...[
@@ -918,6 +993,7 @@ class _TeacherMemoryVerseState extends State<TeacherMemoryVerse> {
                         ).then((_) {
                           _fetchVerses();
                           _fetchLocks();
+                          _fetchRecitationCompletion();
                         });
                       },
                       icon: Icon(

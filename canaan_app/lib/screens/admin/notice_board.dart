@@ -8,6 +8,8 @@ import '../../services/auth_service.dart';
 import '../../services/notice_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/session_service.dart';
+import '../../services/language_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 import '../../widgets/notice_rich_text.dart';
 
@@ -99,15 +101,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<Map<String, String?>> _adminIdentity() async {
@@ -132,7 +126,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
     if (_isPublishing) return;
     if (!_formKey.currentState!.validate()) return;
     if (noticeHtmlIsEmpty(_html)) {
-      _snack('Please write the notice content.', Colors.orange);
+      _snack('Please write the notice content.', Canaan.warning);
       return;
     }
     setState(() => _isPublishing = true);
@@ -150,7 +144,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
           'audience': _audience,
           'updated_at': now,
         }).eq('id', _editingId!);
-        _snack('✅ Notice updated successfully!', Colors.green);
+        _snack('✅ Notice updated successfully!', Canaan.teal);
       } else {
         final insert = <String, dynamic>{
           'title': _titleController.text.trim(),
@@ -191,7 +185,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
             newNoticeId = int.tryParse(recovered);
           }
         }
-        _snack('✅ Notice published successfully!', Colors.green);
+        _snack('✅ Notice published successfully!', Canaan.teal);
       }
       _resetForm();
       await _fetchNotices(silent: true);
@@ -206,7 +200,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
         } catch (_) {}
       }
     } catch (e) {
-      _snack('Could not publish. Please try again. ($e)', Colors.red);
+      _snack('Could not publish. Please try again. ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isPublishing = false);
     }
@@ -238,58 +232,29 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
     });
     _scrollController.animateTo(0,
         duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
-    _snack('Editing mode — formatting is preserved.',
-        const Color(0xFF1565C0));
+    _snack('Editing mode — formatting is preserved.', Canaan.royal);
   }
 
-  void _confirmDelete(Map<String, dynamic> notice) {
+  Future<void> _confirmDelete(Map<String, dynamic> notice) async {
     final id = (notice['id'] as num?)?.toInt();
     if (id == null) return;
     final title = (notice['title'] ?? 'this notice').toString();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Delete Notice?',
-            style:
-                GoogleFonts.poppins(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Text('Are you sure you want to delete "$title"?',
-            style:
-                GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: GoogleFonts.poppins(color: Colors.grey.shade600)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await _client
-                    .from(NoticeService.table)
-                    .delete()
-                    .eq('id', id);
-                if (_editingId == id) _resetForm();
-                await _fetchNotices(silent: true);
-                _snack('Notice deleted.', Colors.green);
-              } catch (e) {
-                _snack('Could not delete. Please try again. ($e)', Colors.red);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Delete',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+    final yes = await showAdminConfirm(
+      context,
+      title: 'Delete Notice?',
+      message: 'Are you sure you want to delete "$title"?',
+      confirmLabel: 'Delete',
+      danger: true,
     );
+    if (yes != true) return;
+    try {
+      await _client.from(NoticeService.table).delete().eq('id', id);
+      if (_editingId == id) _resetForm();
+      await _fetchNotices(silent: true);
+      _snack('Notice deleted.', Canaan.teal);
+    } catch (e) {
+      _snack('Could not delete. Please try again. ($e)', Canaan.danger);
+    }
   }
 
   void _viewNotice(Map<String, dynamic> notice) {
@@ -307,26 +272,11 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Notice Board',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar('Notice Board'),
       body: RefreshIndicator(
         onRefresh: () => _fetchNotices(),
-        color: const Color(0xFF1565C0),
+        color: Canaan.royal,
         child: SingleChildScrollView(
           controller: _scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -339,35 +289,20 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
               if (_showForm)
                 _formCard()
               else
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _showForm = true;
-                        _editingId = null;
-                      });
-                    },
-                    icon: const Icon(Icons.add_rounded, size: 22),
-                    label: Text('+ Create Notice',
-                        style: GoogleFonts.poppins(
-                            fontSize: 15, fontWeight: FontWeight.w700)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1565C0),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
-                  ),
+                AdminPrimaryButton(
+                  label: '+ Create Notice',
+                  icon: Icons.add_rounded,
+                  color: Canaan.royal,
+                  onPressed: () {
+                    setState(() {
+                      _showForm = true;
+                      _editingId = null;
+                    });
+                  },
                 ),
               const SizedBox(height: 20),
-              Text('Published Notices (${_notices.length})',
-                  style: GoogleFonts.poppins(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF111827))),
+              SectionTitle('Published Notices (${_notices.length})',
+                  accent: Canaan.warning),
               const SizedBox(height: 12),
               _historyList(),
             ],
@@ -378,113 +313,29 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
   }
 
   Widget _headerCard() {
-    return FadeInSlide(
+    return const FadeInSlide(
       index: 0,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFFB45309), Color(0xFFF59E0B)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFFF59E0B).withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.campaign_rounded,
-                color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Notice Board',
-                      style: GoogleFonts.poppins(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text(
-                      'Create and share important notices with teachers and students.',
-                      style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          color: Colors.white.withValues(alpha: 0.9))),
-                ]),
-          ),
-        ]),
+      child: AdminHeader(
+        icon: Icons.campaign_rounded,
+        title: 'Notice Board',
+        subtitle:
+            'Create and share important notices with teachers and students.',
+        accent: Canaan.warning,
       ),
     );
   }
 
   InputDecoration _inputDecoration(String label, String hint) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hint,
-      hintStyle: GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-      labelStyle:
-          GoogleFonts.poppins(color: Colors.grey.shade600, fontSize: 13),
-      filled: true,
-      fillColor: const Color(0xFFF8FAFC),
-      border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red)),
-      focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red, width: 2)),
-    );
+    return adminFieldDecoration(label: label, hint: hint);
   }
 
-  Widget _fieldLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(text,
-          style: GoogleFonts.poppins(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF111827))),
-    );
-  }
+  Widget _fieldLabel(String text) => fieldLabel(text);
 
   Widget _formCard() {
     final isEditing = _editingId != null;
     return FadeInSlide(
       index: 1,
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 16,
-                offset: const Offset(0, 6)),
-          ],
-        ),
+      child: AdminCard(
         child: Form(
           key: _formKey,
           child: Column(
@@ -493,16 +344,16 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
               Row(children: [
                 Expanded(
                   child: Text(isEditing ? 'Edit Notice' : 'Create Notice',
-                      style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: const Color(0xFF111827))),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Canaan.semi(16)),
                 ),
                 TextButton.icon(
                   onPressed: _isPublishing ? null : _resetForm,
-                  icon: const Icon(Icons.close_rounded, size: 16),
-                  label:
-                      Text('Cancel', style: GoogleFonts.poppins(fontSize: 12.5)),
+                  icon: const Icon(Icons.close_rounded,
+                      size: 16, color: Canaan.muted),
+                  label: Text('Cancel',
+                      style: Canaan.text(12.5, color: Canaan.muted)),
                 ),
               ]),
               const SizedBox(height: 14),
@@ -530,43 +381,21 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: const LinearProgressIndicator(
-                    color: Color(0xFF1565C0),
-                    backgroundColor: Color(0xFFF1F5F9),
+                    color: Canaan.royal,
+                    backgroundColor: Canaan.border,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text('Publishing notice…',
-                    style: GoogleFonts.poppins(
-                        fontSize: 12.5, color: Colors.grey.shade600)),
+                    style: Canaan.text(12.5, color: Canaan.muted)),
                 const SizedBox(height: 8),
               ],
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _isPublishing ? null : _publish,
-                  icon: _isPublishing
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2.5))
-                      : const Icon(Icons.campaign_rounded, size: 20),
-                  label: Text(
-                    isEditing ? 'Update Notice' : '📢 Publish Notice',
-                    style: GoogleFonts.poppins(
-                        fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1565C0),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFF1565C0)
-                        .withValues(alpha: 0.5),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                  ),
-                ),
+              AdminPrimaryButton(
+                label: isEditing ? 'Update Notice' : '📢 Publish Notice',
+                icon: Icons.campaign_rounded,
+                color: Canaan.royal,
+                loading: _isPublishing,
+                onPressed: _publish,
               ),
             ],
           ),
@@ -587,7 +416,7 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: Canaan.border),
       ),
       child: RadioGroup<String>(
         groupValue: _audience,
@@ -600,11 +429,10 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
             RadioListTile<String>(
               value: value,
               title: Text(label,
-                  style: GoogleFonts.poppins(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF111827))),
-              activeColor: const Color(0xFF1565C0),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.text(14, color: Canaan.ink)),
+              activeColor: Canaan.royal,
               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
               dense: true,
             ),
@@ -615,62 +443,17 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
 
   Widget _historyList() {
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 40),
-        child: Center(
-            child: CircularProgressIndicator(color: Color(0xFF1565C0))),
-      );
+      return const AdminLoading();
     }
     if (_loadError != null) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 48, color: Color(0xFFEF4444)),
-          const SizedBox(height: 12),
-          Text(_loadError!,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade600)),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () => _fetchNotices(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1565C0),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Retry',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ]),
-      );
+      return AdminErrorState(
+          message: _loadError!, onRetry: () => _fetchNotices());
     }
     if (_notices.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          Icon(Icons.campaign_outlined,
-              size: 52, color: Colors.grey.shade300),
-          const SizedBox(height: 12),
-          Text('No notices published yet.',
-              style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
-          const SizedBox(height: 4),
-          Text('Tap + Create Notice to share your first notice.',
-              style: GoogleFonts.poppins(
-                  fontSize: 12.5, color: Colors.grey.shade500)),
-        ]),
+      return const AdminEmpty(
+        icon: Icons.campaign_outlined,
+        title: 'No notices published yet.',
+        subtitle: 'Tap + Create Notice to share your first notice.',
       );
     }
     return ListView.separated(
@@ -687,92 +470,55 @@ class _AdminNoticeBoardPageState extends State<AdminNoticeBoardPage> {
     final isEditingThis = _editingId == id && _editingId != null;
     final preview = NoticeService.plainTextOf(
         (notice['content'] ?? '').toString());
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border(
-            left: BorderSide(
-                color: isEditingThis
-                    ? const Color(0xFF1565C0)
-                    : const Color(0xFFF59E0B),
-                width: 4)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2)),
-        ],
-      ),
+    return AdminCard(
+      radius: 16,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('📢 ${(notice['title'] ?? '').toString()}',
-            style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: const Color(0xFF111827))),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Canaan.title(16)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          _pill(
-              'Audience: ${NoticeService.prettyAudience(notice['audience']?.toString())}',
-              const Color(0xFF7B1FA2)),
-          _pill(
-              'Published: ${NoticeService.prettyDate((notice['published_at'] ?? notice['created_at'])?.toString())}',
-              Colors.grey.shade600),
+          StatusPill(
+              text:
+                  'Audience: ${NoticeService.prettyAudience(notice['audience']?.toString())}',
+              color: Canaan.purple),
+          StatusPill(
+              text:
+                  'Published: ${NoticeService.prettyDate((notice['published_at'] ?? notice['created_at'])?.toString())}',
+              color: Canaan.muted),
+          if (isEditingThis)
+            const StatusPill(text: 'Editing', color: Canaan.royal),
         ]),
         if (preview.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(preview,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, height: 1.6, color: const Color(0xFF374151))),
+              style: Canaan.text(13)),
         ],
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => _viewNotice(notice),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF1565C0),
-                side: const BorderSide(color: Color(0xFF1565C0)),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-              child: Text('View',
-                  style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.w600, fontSize: 13)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.edit_rounded,
-                color: Color(0xFF1565C0), size: 20),
-            tooltip: 'Edit',
-            onPressed: () => _startEdit(notice),
-          ),
-          IconButton(
-            icon:
-                const Icon(Icons.delete_rounded, color: Colors.red, size: 20),
-            tooltip: 'Delete',
-            onPressed: () => _confirmDelete(notice),
-          ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          MiniAction(
+              label: 'View',
+              icon: Icons.visibility_rounded,
+              color: Canaan.royal,
+              onTap: () => _viewNotice(notice)),
+          MiniAction(
+              label: 'Edit',
+              icon: Icons.edit_rounded,
+              color: Canaan.royal,
+              onTap: () => _startEdit(notice)),
+          MiniAction(
+              label: 'Delete',
+              icon: Icons.delete_rounded,
+              color: Canaan.danger,
+              onTap: () => _confirmDelete(notice)),
         ]),
       ]),
     );
   }
 
-  Widget _pill(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(text,
-          style: GoogleFonts.poppins(
-              fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-    );
-  }
+  Widget _pill(String text, Color color) =>
+      StatusPill(text: text, color: color);
 }

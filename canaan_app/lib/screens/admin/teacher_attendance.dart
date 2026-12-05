@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../services/leave_service.dart';
 import '../../services/notification_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Teachers → Teacher Attendance.
 ///
@@ -31,6 +33,8 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
   String _searchQuery = '';
   bool _isLoading = true;
   bool _isSubmitting = false;
+  bool _loadFailed = false;
+  int _lastTabIndex = 0;
   // One-time rule: once today's attendance is submitted, it locks.
   bool _alreadySubmitted = false;
 
@@ -58,23 +62,34 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
     return '${months[now.month - 1]} ${now.day}, ${now.year}';
   }
 
-  int get _total => _visible.length;
+  /// Total count of ALL loaded teachers (not just the current tab's section).
+  int get _total => _teachers.length;
   int get _present =>
       _visible.where((t) => _statuses[t['id'].toString()] == 'present').length;
-  int get _absent => _total - _present;
+  int get _absent =>
+      _visible.where((t) => _statuses[t['id'].toString()] == 'absent').length;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _tabController.addListener(_onTabChanged);
     _load();
+  }
+
+  void _onTabChanged() {
+    // TabController fires on every animation tick — only rebuild when
+    // the selected tab actually settles, otherwise each swipe triggers
+    // dozens of setStates and the page stutters / looks frozen.
+    if (_tabController.indexIsChanging) return;
+    if (_tabController.index == _lastTabIndex) return;
+    _lastTabIndex = _tabController.index;
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -86,17 +101,23 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
     return section[0].toUpperCase() + section.substring(1);
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts[0].isEmpty) return '?';
-    if (parts.length == 1) return parts[0][0].toUpperCase();
-    return '${parts[0][0]}${parts[parts.length - 1][0]}'.toUpperCase();
-  }
+  List<Map<String, dynamic>> get _visible =>
+      _visibleFor(_currentSection);
 
-  List<Map<String, dynamic>> get _visible {
+  /// Section comparison is normalized ('Sub Junior', 'sub-junior',
+  /// 'SUB-JUNIOR' all match) so the list can never go silently blank
+  /// because of a casing/format difference in stored rows.
+  List<Map<String, dynamic>> _visibleFor(String section) {
     final q = _searchQuery.toLowerCase();
+    final want = LeaveService.normalizeSection(section);
     return _teachers.where((t) {
-      if (t['section'] != _currentSection) return false;
+      final teacherSection = LeaveService.normalizeSection(
+          (t['section'] ?? '').toString());
+      // Include teachers with no assigned section in every tab so they
+      // are never hidden from attendance marking.
+      if (teacherSection.isNotEmpty && teacherSection != want) {
+        return false;
+      }
       if (q.isEmpty) return true;
       final name = (t['full_name'] ?? '').toString().toLowerCase();
       final email = (t['email'] ?? '').toString().toLowerCase();
@@ -142,28 +163,26 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
           _statuses = statuses;
           _alreadySubmitted = alreadySubmitted;
           _isLoading = false;
+          _loadFailed = false;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadFailed = true;
+        });
+      }
     }
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<void> _submit() async {
     if (!_isSaturday) {
-      _snack('Attendance can only be done on Saturday.', Colors.orange);
+      _snack('Attendance can only be done on Saturday.', Canaan.warning);
       return;
     }
     if (_alreadySubmitted) {
@@ -215,9 +234,9 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
           );
         }
       } catch (_) {}
-      _snack('Teacher attendance submitted successfully!', Colors.green);
+      _snack('Teacher attendance submitted successfully!', Canaan.teal);
     } catch (e) {
-      _snack('Could not submit attendance: $e', Colors.red);
+      _snack('Could not submit attendance: $e', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -228,14 +247,14 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: Colors.white,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               padding: const EdgeInsets.all(16),
               decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                    colors: [Color(0xFF22C55E), Color(0xFF4ADE80)]),
+                color: Canaan.teal,
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.check_rounded,
@@ -244,16 +263,12 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
             const SizedBox(height: 16),
             Text('Already Submitted',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: const Color(0xFF111827))),
+                style: Canaan.title(18)),
             const SizedBox(height: 8),
             Text(
               'Today\'s teacher attendance has already been submitted. Thank you!',
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5, color: Colors.grey.shade600),
+              style: Canaan.text(13.5, color: Canaan.muted),
             ),
             const SizedBox(height: 20),
             SizedBox(
@@ -262,7 +277,7 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(ctx),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF22C55E),
+                  backgroundColor: Canaan.teal,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
@@ -282,22 +297,9 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Teacher Attendance',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        'Teacher Attendance',
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,
@@ -321,27 +323,21 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Mark and manage attendance for teachers.',
-                    style: GoogleFonts.poppins(
-                        fontSize: 13.5, color: Colors.grey.shade600)),
+                    style: Canaan.text(13.5, color: Canaan.muted)),
                 const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
+                AdminCard(
                   padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFF1F5F9)),
-                  ),
                   child: Row(
                     children: [
                       const Icon(Icons.calendar_month_rounded,
-                          color: Color(0xFF1565C0), size: 22),
+                          color: Canaan.royal, size: 22),
                       const SizedBox(width: 10),
-                      Text('Attendance Date: $_todayLabel',
-                          style: GoogleFonts.poppins(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF111827))),
+                      Expanded(
+                        child: Text('Attendance Date: $_todayLabel',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Canaan.semi(14)),
+                      ),
                     ],
                   ),
                 ),
@@ -352,49 +348,40 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
                   _lockNotice(),
                 ],
                 const SizedBox(height: 8),
-                TextField(
+                AdminSearchBar(
                   controller: _searchController,
+                  hint: 'Search teachers',
                   onChanged: (v) => setState(() => _searchQuery = v),
-                  style: GoogleFonts.poppins(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Search teachers',
-                    hintStyle: GoogleFonts.poppins(
-                        color: Colors.grey.shade400, fontSize: 14),
-                    prefixIcon: const Icon(Icons.search_rounded,
-                        color: Color(0xFF1565C0)),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 14),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none),
-                    enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide:
-                            BorderSide(color: Colors.grey.shade200)),
-                    focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(
-                            color: Color(0xFF1565C0), width: 2)),
-                  ),
+                  onClear: _searchQuery.isNotEmpty
+                      ? () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        }
+                      : null,
                 ),
               ],
             ),
           ),
           Expanded(
             child: _isLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                        color: Color(0xFF1565C0)))
-                : TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _teacherList(),
-                      _teacherList(),
-                      _teacherList(),
-                    ],
-                  ),
+                ? const AdminLoading()
+                : _loadFailed && _teachers.isEmpty
+                    ? SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: AdminErrorState(
+                          message:
+                              'Could not load teachers. Check your connection and try again.',
+                          onRetry: _load,
+                        ),
+                      )
+                    : TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _teacherListFor(_sections[0]),
+                          _teacherListFor(_sections[1]),
+                          _teacherListFor(_sections[2]),
+                        ],
+                      ),
           ),
         ],
       ),
@@ -404,16 +391,10 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
   Widget _lockNotice() {
     final saturdayLock = !_isSaturday;
     final color = saturdayLock
-        ? const Color(0xFFF59E0B)
-        : const Color(0xFF22C55E);
-    return Container(
-      width: double.infinity,
+        ? Canaan.warning
+        : Canaan.teal;
+    return AdminCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
-      ),
       child: Row(
         children: [
           Icon(
@@ -428,10 +409,7 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
                 saturdayLock
                     ? 'Attendance can only be done on Saturday.'
                     : 'Today\'s attendance is already submitted.',
-                style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF111827))),
+                style: Canaan.semi(13)),
           ),
         ],
       ),
@@ -442,71 +420,40 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
     return Row(
       children: [
         Expanded(
-            child: _miniStat(
-                '$_total', 'Total Teachers', const Color(0xFF6366F1))),
+            child: StatCard(
+                label: 'Total Teachers',
+                value: '$_total',
+                icon: Icons.groups_rounded,
+                color: Canaan.violet)),
         const SizedBox(width: 10),
         Expanded(
-            child: _miniStat(
-                '$_present', 'Present', const Color(0xFF22C55E))),
+            child: StatCard(
+                label: 'Present',
+                value: '$_present',
+                icon: Icons.check_circle_rounded,
+                color: Canaan.teal)),
         const SizedBox(width: 10),
         Expanded(
-            child:
-                _miniStat('$_absent', 'Absent', const Color(0xFFEF4444))),
+            child: StatCard(
+                label: 'Absent',
+                value: '$_absent',
+                icon: Icons.cancel_rounded,
+                color: Canaan.danger)),
       ],
-    );
-  }
-
-  Widget _miniStat(String value, String label, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 3)),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(value,
-              style: GoogleFonts.poppins(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF111827),
-                  height: 1)),
-          const SizedBox(height: 4),
-          Text(label,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: color)),
-        ],
-      ),
     );
   }
 
   /// Editing allowed only on Saturday and only before submission.
   bool get _editingAllowed => _isSaturday && !_alreadySubmitted;
 
-  Widget _teacherList() {
-    final items = _visible;
+  Widget _teacherListFor(String section) {
+    final items = _visibleFor(section);
     if (items.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.co_present_rounded,
-                size: 60, color: Colors.grey.shade300),
-            const SizedBox(height: 12),
-            Text('No teachers in this section.',
-                style: GoogleFonts.poppins(
-                    fontSize: 14, color: Colors.grey.shade500)),
-          ],
+      return const SingleChildScrollView(
+        padding: EdgeInsets.all(20),
+        child: AdminEmpty(
+          icon: Icons.co_present_rounded,
+          title: 'No teachers in this section.',
         ),
       );
     }
@@ -519,61 +466,24 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
           if (!_editingAllowed) {
             return Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _showAlreadyDonePopup,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.grey.shade400,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.lock_outline_rounded, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                          _alreadySubmitted
-                              ? 'Attendance Submitted'
-                              : 'Submit Attendance',
-                          style: GoogleFonts.poppins(
-                              fontSize: 16, fontWeight: FontWeight.w700)),
-                    ],
-                  ),
-                ),
+              child: AdminPrimaryButton(
+                label: _alreadySubmitted
+                    ? 'Attendance Submitted'
+                    : 'Submit Attendance',
+                icon: Icons.lock_outline_rounded,
+                color: Canaan.muted,
+                onPressed: _showAlreadyDonePopup,
               ),
             );
           }
           return Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: SizedBox(
-              width: double.infinity,
-              height: 54,
-              child: ElevatedButton(
-                onPressed: _isSubmitting ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF22C55E),
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFF22C55E)
-                      .withValues(alpha: 0.5),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14)),
-                  elevation: 0,
-                ),
-                child: _isSubmitting
-                    ? const SizedBox(
-                        height: 24,
-                        width: 24,
-                        child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2.5))
-                    : Text('Submit Attendance',
-                        style: GoogleFonts.poppins(
-                            fontSize: 16, fontWeight: FontWeight.w700)),
-              ),
+            child: AdminPrimaryButton(
+              label: 'Submit Attendance',
+              icon: Icons.check_rounded,
+              loading: _isSubmitting,
+              color: Canaan.teal,
+              onPressed: _submit,
             ),
           );
         }
@@ -582,94 +492,29 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
         final name = (t['full_name'] ?? '').toString();
         final current = _statuses[id] ?? 'present';
         final color = current == 'present'
-            ? const Color(0xFF22C55E)
-            : const Color(0xFFEF4444);
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2)),
+            ? Canaan.teal
+            : Canaan.danger;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: PersonTile(
+            name: name,
+            avatarColor: color,
+            meta: [tileMeta((t['email'] ?? '').toString())],
+            pills: [
+              StatusPill(
+                text: _prettySection((t['section'] ?? '').toString()),
+                color: Canaan.violet,
+              ),
+              StatusPill(
+                text: current == 'present' ? 'Present' : 'Absent',
+                color: color,
+              ),
             ],
-          ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: color.withValues(alpha: 0.12),
-                child: Text(_initials(name),
-                    style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: color)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFF111827))),
-                    const SizedBox(height: 2),
-                    Text((t['email'] ?? '').toString(),
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.poppins(
-                            fontSize: 12, color: Colors.grey.shade500)),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF6366F1)
-                                .withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                              _prettySection(
-                                  (t['section'] ?? '').toString()),
-                              style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF6366F1))),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                              current == 'present' ? 'Present' : 'Absent',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: color)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
+            trailing: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 110),
+              child: AdminCard(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                radius: 10,
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: current,
@@ -677,13 +522,13 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
                         Icons.arrow_drop_down_rounded,
                         color: _editingAllowed
                             ? color
-                            : Colors.grey.shade400),
+                            : Canaan.muted),
                     style: GoogleFonts.poppins(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                         color: _editingAllowed
                             ? color
-                            : Colors.grey.shade400),
+                            : Canaan.muted),
                     dropdownColor: Colors.white,
                     items: const [
                       DropdownMenuItem(
@@ -701,7 +546,7 @@ class _TeacherAttendanceAdminState extends State<TeacherAttendanceAdmin>
                   ),
                 ),
               ),
-            ],
+            ),
           ),
         );
       },

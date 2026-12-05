@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'attendance_warning_service.dart';
+
 /// Shared attendance-report workflow logic (teacher + admin).
 ///
 /// Report lifecycle in `attendance_reports.status`:
@@ -106,14 +108,18 @@ class AttendanceReportService {
     SupabaseClient client,
     int reportId,
     String adminId,
-  ) {
-    return updateReport(client, reportId, {
+  ) async {
+    await updateReport(client, reportId, {
       'status': approved,
       'rejection_reason': null,
       'reviewed_by_admin_id': adminId.isEmpty ? null : adminId,
       'reviewed_at': _now(),
       'updated_at': _now(),
     });
+    // Recompute attendance warnings after approval
+    try {
+      await recomputeAndNotifyAttendanceWarnings();
+    } catch (_) {}
   }
 
   /// Admin rejects a pending report with a mandatory reason.
@@ -122,13 +128,17 @@ class AttendanceReportService {
     int reportId,
     String adminId,
     String reason,
-  ) {
-    return updateReport(client, reportId, {
+  ) async {
+    await updateReport(client, reportId, {
       'status': rejected,
       'rejection_reason': reason,
       'reviewed_by_admin_id': adminId.isEmpty ? null : adminId,
       'reviewed_at': _now(),
       'updated_at': _now(),
     });
+    // Recompute attendance warnings after rejection
+    try {
+      await recomputeAndNotifyAttendanceWarnings();
+    } catch (_) {}
   }
 }

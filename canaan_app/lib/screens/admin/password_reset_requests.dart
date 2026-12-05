@@ -5,9 +5,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/auth_service.dart';
-import '../../services/notification_service.dart';
-import '../../services/password_reset_service.dart';
+import '../../services/complaint_service.dart';
 import '../../services/session_service.dart';
+import '../../services/language_service.dart';
+import '../../services/password_reset_service.dart';
+import '../../services/notification_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/animations.dart';
 
 /// Admin → Authentication → Password Reset Requests. Cards (never a
@@ -63,8 +66,8 @@ class _PasswordResetRequestsPageState
           .from(PasswordResetService.table)
           .stream(primaryKey: ['id'])
           .listen((_) {
-            if (mounted) _fetchRequests(silent: true);
-          });
+        if (mounted) _fetchRequests(silent: true);
+      });
     } catch (_) {}
   }
 
@@ -126,15 +129,7 @@ class _PasswordResetRequestsPageState
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<String> _adminLabel() async {
@@ -216,7 +211,7 @@ class _PasswordResetRequestsPageState
   }
 
   void _viewRequest(Map<String, dynamic> req) async {
-    _snack('Looking up the matching account…', const Color(0xFF1565C0));
+    _snack('Looking up the matching account…', Canaan.royal);
     final account = await _matchAccount(req);
     if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -236,6 +231,7 @@ class _PasswordResetRequestsPageState
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -244,7 +240,12 @@ class _PasswordResetRequestsPageState
         minChildSize: 0.5,
         maxChildSize: 0.95,
         expand: false,
-        builder: (ctx, controller) => SingleChildScrollView(
+        builder: (ctx, controller) => Container(
+          decoration: const BoxDecoration(
+            color: Canaan.card,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SingleChildScrollView(
           controller: controller,
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -255,28 +256,28 @@ class _PasswordResetRequestsPageState
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
+                        color: Canaan.border,
                         borderRadius: BorderRadius.circular(2))),
               ),
               const SizedBox(height: 20),
-              Text('Password Reset Request',
-                  style: GoogleFonts.poppins(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: const Color(0xFF111827))),
+              Text(tr('cred_request_title'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.title(19)),
               const SizedBox(height: 4),
               Text(
                   PasswordResetService.prettyDate(
                       req['created_at']?.toString()),
-                  style: GoogleFonts.poppins(
-                      fontSize: 13, color: Colors.grey.shade600)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Canaan.meta(13)),
               const SizedBox(height: 16),
               _infoGrid([
-                ('Full Name', (req['full_name'] ?? '').toString()),
-                ('Role', PasswordResetService.prettyRole(req['role']?.toString())),
+                (tr('cmp_full_name'), (req['full_name'] ?? '').toString()),
+                (tr('cmp_role'), PasswordResetService.prettyRole(req['role']?.toString())),
                 ('Requested',
                     PasswordResetService.prettyType(req['request_type']?.toString())),
-                ('Status', PasswordResetService.prettyStatus(status)),
+                (tr('c_status'), PasswordResetService.prettyStatus(status)),
               ]),
               const SizedBox(height: 16),
               Container(
@@ -285,122 +286,87 @@ class _PasswordResetRequestsPageState
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFF1F5F9)),
+                  border: Border.all(color: Canaan.border),
                 ),
                 child: account == null
                     ? Text(
                         '⚠️ No matching account found by full name. Verify the person manually before approving.',
-                        style: GoogleFonts.poppins(
-                            fontSize: 13,
-                            color: const Color(0xFFB45309),
-                            height: 1.5))
+                        style: Canaan.text(13, color: Canaan.amberDark))
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text('Matched account ✅',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF15803D))),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Canaan.semi(13, color: Canaan.teal)),
                           const SizedBox(height: 6),
                           Text(
                               '${(account['full_name'] ?? '').toString()} • ${(account['section'] ?? '').toString()}\nUsername: ${(account['username'] ?? '').toString()}${contact.isEmpty ? '' : '\n$contact'}',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 13.5,
-                                  height: 1.6,
-                                  color: const Color(0xFF1F2937))),
+                              style: Canaan.text(13.5, color: Canaan.ink)),
                           const SizedBox(height: 6),
                           Text(
                               'Passwords are never displayed — only updated through the secure recovery flow.',
-                              style: GoogleFonts.poppins(
-                                  fontSize: 12,
-                                  fontStyle: FontStyle.italic,
-                                  color: Colors.grey.shade600)),
+                              style: Canaan.meta(12)),
                         ],
                       ),
               ),
               if (status == PasswordResetService.statusCompleted) ...[
                 const SizedBox(height: 12),
-                Text('John Doe has successfully completed the account recovery process.'
-                    .replaceFirst('John Doe',
-                        (req['full_name'] ?? 'The user').toString()),
-                    style: GoogleFonts.poppins(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF15803D))),
+                Text(
+                    '${(req['full_name'] ?? 'The user')} has successfully completed the account recovery process.'
+                        .replaceFirst('The user',
+                            (req['full_name'] ?? 'The user').toString()),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.semi(13, color: Canaan.teal)),
               ],
               const SizedBox(height: 20),
               if (status == PasswordResetService.statusPending) ...[
-                Row(children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton.icon(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    SizedBox(
+                      width: (MediaQuery.of(ctx).size.width - 58) / 2,
+                      child: AdminPrimaryButton(
+                        label: tr('cred_approve_request'),
                         onPressed: _busyAction || id == null
                             ? null
                             : () {
                                 Navigator.pop(ctx);
                                 _approveRequest(req, account);
                               },
-                        icon: const Icon(Icons.check_circle_rounded, size: 19),
-                        label: Text('Approve Request',
-                            style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w700, fontSize: 14)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF22C55E),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
+                        loading: false,
+                        color: Canaan.teal,
+                        icon: Icons.check_circle_rounded,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: ElevatedButton(
+                    SizedBox(
+                      width: (MediaQuery.of(ctx).size.width - 58) / 2,
+                      child: AdminPrimaryButton(
+                        label: tr('c_reject'),
                         onPressed: _busyAction || id == null
                             ? null
                             : () {
                                 Navigator.pop(ctx);
                                 _setStatus(req, PasswordResetService.statusRejected);
                               },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFEF4444),
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
-                          elevation: 0,
-                        ),
-                        child: Text('Reject',
-                            style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w700, fontSize: 14)),
+                        loading: false,
+                        color: Canaan.danger,
                       ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
               ] else
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF1565C0),
-                      side: const BorderSide(color: Color(0xFF1565C0)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text('Close',
-                        style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w600)),
-                  ),
+                AdminOutlineButton(
+                  label: tr('c_close'),
+                  onPressed: () => Navigator.pop(ctx),
+                  color: Canaan.royal,
                 ),
               const SizedBox(height: 12),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -434,14 +400,14 @@ class _PasswordResetRequestsPageState
       }
       _snack(
           status == PasswordResetService.statusRejected
-              ? 'Request rejected.'
+              ? tr('cred_request_rejected')
               : 'Request updated.',
           status == PasswordResetService.statusRejected
-              ? Colors.red
-              : Colors.green);
+              ? Canaan.danger
+              : Canaan.teal);
       await _fetchRequests(silent: true);
     } catch (e) {
-      _snack('Could not update. Please try again. ($e)', Colors.red);
+      _snack('Could not update. Please try again. ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _busyAction = false);
     }
@@ -457,7 +423,7 @@ class _PasswordResetRequestsPageState
     if (account == null) {
       _snack(
           'No matching account found. Verify the person before approving.',
-          Colors.orange);
+          Canaan.warning);
       return;
     }
     setState(() => _busyAction = true);
@@ -486,129 +452,76 @@ class _PasswordResetRequestsPageState
           );
         }
       } catch (_) {}
-      _snack('Approved. The user can now continue in the app.',
-          Colors.green);
+      _snack(tr('cred_request_approved'),
+          Canaan.teal);
     } catch (e) {
-      _snack('Could not approve. Please try again. ($e)', Colors.red);
+      _snack('Could not approve. Please try again. ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _busyAction = false);
     }
   }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text('Password Reset Requests',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => _fetchRequests(),
-        color: const Color(0xFF1565C0),
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _headerCard(),
-              const SizedBox(height: 12),
-              _summaryGrid(),
-              const SizedBox(height: 16),
-              Text('Password Reset Requests',
-                  style: GoogleFonts.poppins(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF111827))),
-              const SizedBox(height: 10),
-              _searchBox(),
-              const SizedBox(height: 10),
-              _filterChips(),
-              const SizedBox(height: 12),
-              _requestList(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _headerCard() {
-    return FadeInSlide(
-      index: 0,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0B2A5B), Color(0xFF1565C0)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF1565C0).withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: const Icon(Icons.lock_person_rounded,
-                color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
+    return LangBuilder(
+      builder: (_) => Scaffold(
+        backgroundColor: Canaan.bg,
+        appBar: adminAppBar(tr('cred_change_credentials')),
+        body: RefreshIndicator(
+          onRefresh: () => _fetchRequests(),
+          color: Canaan.royal,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20),
             child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Authentication',
-                      style: GoogleFonts.poppins(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                  const SizedBox(height: 4),
-                  Text(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const AdminHeader(
+                  icon: Icons.lock_person_rounded,
+                  title: 'Authentication',
+                  subtitle:
                       'Review account recovery requests from students and teachers.',
-                      style: GoogleFonts.poppins(
-                          fontSize: 12.5,
-                          color: Colors.white.withValues(alpha: 0.9))),
-                ]),
+                  accent: Canaan.royal,
+                ),
+                const SizedBox(height: 12),
+                _summaryGrid(),
+                const SizedBox(height: 16),
+                SectionTitle(
+                  tr('cred_change_credentials'),
+                  accent: Canaan.royal,
+                ),
+                const SizedBox(height: 10),
+                AdminSearchBar(
+                  controller: _searchController,
+                  hint: '🔍 Search by name, role, date...',
+                  onChanged: (v) => setState(() => _search = v),
+                  onClear: () {
+                    _searchController.clear();
+                    setState(() => _search = '');
+                  },
+                ),
+                const SizedBox(height: 10),
+                _filterChips(),
+                const SizedBox(height: 12),
+                _requestList(),
+              ],
+            ),
           ),
-        ]),
+        ),
       ),
     );
   }
 
   Widget _summaryGrid() {
     final cards = [
-      _miniStat('Pending Requests', '${_count(PasswordResetService.statusPending)}',
-          Icons.hourglass_top_rounded, const Color(0xFFF59E0B)),
+      _miniStat(tr('c_pending') ?? 'Pending', '${_count(PasswordResetService.statusPending)}',
+          Icons.hourglass_top_rounded, Canaan.warning),
       _miniStat('Link Sent', '${_count(PasswordResetService.statusLinkSent)}',
-          Icons.send_rounded, const Color(0xFF1565C0)),
+          Icons.send_rounded, Canaan.royal),
       _miniStat('Completed', '${_count(PasswordResetService.statusCompleted)}',
-          Icons.verified_rounded, const Color(0xFF22C55E)),
+          Icons.verified_rounded, Canaan.teal),
       _miniStat('Total Requests', '${_requests.length}',
-          Icons.folder_rounded, const Color(0xFF7B1FA2)),
+          Icons.folder_rounded, Canaan.purple),
     ];
     return GridView.builder(
       shrinkWrap: true,
@@ -625,19 +538,9 @@ class _PasswordResetRequestsPageState
   }
 
   Widget _miniStat(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 16,
-              offset: const Offset(0, 6)),
-        ],
-      ),
+    return AdminCard(
+      padding: const EdgeInsets.all(14),
+      radius: 18,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -651,59 +554,18 @@ class _PasswordResetRequestsPageState
           ),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(value,
-                style: GoogleFonts.poppins(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF111827),
-                    height: 1)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.title(24)),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(label,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF6B7280))),
+                  style: Canaan.meta(11.5)),
             ),
           ]),
         ],
-      ),
-    );
-  }
-
-  Widget _searchBox() {
-    return TextField(
-      controller: _searchController,
-      onChanged: (v) => setState(() => _search = v),
-      style: GoogleFonts.poppins(fontSize: 14),
-      decoration: InputDecoration(
-        hintText: '🔍 Search by name, role, date...',
-        hintStyle:
-            GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13.5),
-        prefixIcon:
-            const Icon(Icons.search_rounded, color: Color(0xFF1565C0)),
-        suffixIcon: _search.isNotEmpty
-            ? IconButton(
-                icon: const Icon(Icons.clear_rounded, size: 20),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _search = '');
-                },
-              )
-            : null,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: BorderSide(color: Colors.grey.shade200)),
-        focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide:
-                const BorderSide(color: Color(0xFF1565C0), width: 2)),
       ),
     );
   }
@@ -716,17 +578,18 @@ class _PasswordResetRequestsPageState
         for (final (value, label) in _filters)
           ChoiceChip(
             label: Text(label,
-                style: GoogleFonts.poppins(
-                    fontSize: 12.5, fontWeight: FontWeight.w600)),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.semi(12.5,
+                    color: _filter == value ? Colors.white : Canaan.body)),
             selected: _filter == value,
             onSelected: (_) => setState(() => _filter = value),
-            selectedColor: const Color(0xFF1565C0),
-            labelStyle: GoogleFonts.poppins(
-                color:
-                    _filter == value ? Colors.white : const Color(0xFF374151)),
-            backgroundColor: Colors.white,
+            selectedColor: Canaan.royal,
+            backgroundColor: Canaan.card,
+            side: const BorderSide(color: Canaan.border),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20)),
+            showCheckmark: false,
           ),
       ],
     );
@@ -735,82 +598,34 @@ class _PasswordResetRequestsPageState
   Color _statusColor(String status) {
     switch (status) {
       case PasswordResetService.statusPending:
-        return const Color(0xFFF59E0B);
+        return Canaan.warning;
       case PasswordResetService.statusLinkSent:
-        return const Color(0xFF1565C0);
+        return Canaan.royal;
       case PasswordResetService.statusCompleted:
-        return const Color(0xFF22C55E);
+        return Canaan.teal;
       default:
-        return const Color(0xFFEF4444);
+        return Canaan.danger;
     }
   }
 
   Widget _requestList() {
     if (_isLoading) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 40),
-        child: Center(
-            child: CircularProgressIndicator(color: Color(0xFF1565C0))),
-      );
+      return const AdminLoading(topPadding: 40);
     }
     if (_loadError != null) {
       final missing = _loadError!.startsWith('TABLE_MISSING');
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          Icon(
-              missing
-                  ? Icons.storage_rounded
-                  : Icons.cloud_off_rounded,
-              size: 48,
-              color: missing
-                  ? const Color(0xFFF59E0B)
-                  : const Color(0xFFEF4444)),
-          const SizedBox(height: 12),
-          Text(
-              missing
-                  ? 'The password_reset_requests table does not exist yet. Run the one-time setup SQL in Supabase, then pull to refresh.'
-                  : _loadError!,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: Colors.grey.shade600)),
-          const SizedBox(height: 12),
-          ElevatedButton(
-            onPressed: () => _fetchRequests(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1565C0),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-              elevation: 0,
-            ),
-            child: Text('Retry',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w700)),
-          ),
-        ]),
+      return AdminErrorState(
+        message: missing
+            ? 'The password_reset_requests table does not exist yet. Run the one-time setup SQL in Supabase, then pull to refresh.'
+            : _loadError!,
+        onRetry: () => _fetchRequests(),
       );
     }
     final items = _visible;
     if (items.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding:
-            const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-        decoration: BoxDecoration(
-            color: Colors.white, borderRadius: BorderRadius.circular(18)),
-        child: Column(children: [
-          Icon(Icons.mark_email_read_outlined,
-              size: 52, color: Colors.grey.shade300),
-          const SizedBox(height: 12),
-          Text('No reset requests found.',
-              style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF374151))),
-        ]),
+      return const AdminEmpty(
+        icon: Icons.mark_email_read_outlined,
+        title: 'No reset requests found.',
       );
     }
     return ListView.separated(
@@ -825,60 +640,39 @@ class _PasswordResetRequestsPageState
   Widget _requestCard(Map<String, dynamic> r) {
     final status = (r['status'] ?? '').toString();
     final color = _statusColor(status);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 2)),
-        ],
-      ),
+    final name = (r['full_name'] ?? '').toString();
+    return AdminCard(
+      padding: const EdgeInsets.all(16),
+      radius: 16,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(
-            child: Text((r['full_name'] ?? '').toString(),
-                style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: const Color(0xFF111827))),
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.title(16)),
           ),
-          Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20)),
-            child: Text(PasswordResetService.prettyStatus(status),
-                style: GoogleFonts.poppins(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: color)),
-          ),
+          const SizedBox(width: 8),
+          StatusPill(text: PasswordResetService.prettyStatus(status), color: color),
         ]),
         const SizedBox(height: 6),
         Text(
-            '${PasswordResetService.prettyRole(r['role']?.toString())}\nRequest: ${PasswordResetService.prettyType(r['request_type']?.toString())}\nSubmitted: ${PasswordResetService.prettyDate(r['created_at']?.toString())}',
-            style: GoogleFonts.poppins(
-                fontSize: 13, height: 1.6, color: Colors.grey.shade600)),
+            '${PasswordResetService.prettyRole(r['role']?.toString())} • ${PasswordResetService.prettyType(r['request_type']?.toString())} • ${PasswordResetService.prettyDate(r['created_at']?.toString())}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Canaan.text(13, color: Canaan.muted)),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 46,
-          child: OutlinedButton(
-            onPressed: () => _viewRequest(r),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: const Color(0xFF1565C0),
-              side: const BorderSide(color: Color(0xFF1565C0)),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            MiniAction(
+              label: tr('c_view_details'),
+              icon: Icons.visibility_rounded,
+              color: Canaan.royal,
+              onTap: () => _viewRequest(r),
             ),
-            child: Text('View Request',
-                style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-          ),
+          ],
         ),
       ]),
     );
@@ -900,21 +694,21 @@ class _PasswordResetRequestsPageState
         decoration: BoxDecoration(
           color: const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFF1F5F9)),
+          border: Border.all(color: Canaan.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(rows[i].$1,
-                style: GoogleFonts.poppins(
-                    fontSize: 11.5, color: const Color(0xFF6B7280))),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Canaan.text(11.5, color: Canaan.muted)),
             const SizedBox(height: 2),
             Text(rows[i].$2,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
-                    fontSize: 14, fontWeight: FontWeight.w700)),
+                style: Canaan.semi(14, color: Canaan.ink)),
           ],
         ),
       ),

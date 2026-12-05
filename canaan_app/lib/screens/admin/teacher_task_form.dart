@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../services/auth_service.dart';
 import '../../services/session_service.dart';
 import '../../services/task_service.dart';
+import '../../widgets/admin_premium.dart';
 
 /// Admin → Teachers → Teacher Tasks → + Add / Edit.
 ///
@@ -98,15 +99,7 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   Future<void> _pickDue() async {
@@ -118,7 +111,7 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
       builder: (ctx, child) => Theme(
         data: Theme.of(ctx).copyWith(
           colorScheme: const ColorScheme.light(
-            primary: Color(0xFF1565C0),
+            primary: Canaan.royal,
           ),
         ),
         child: child!,
@@ -151,11 +144,11 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
     if (_isSaving) return;
     if (!_formKey.currentState!.validate()) return;
     if (_customType && _effectiveType.isEmpty) {
-      _snack('Please type the custom task type.', Colors.orange);
+      _snack('Please type the custom task type.', Canaan.warning);
       return;
     }
     if (!_isEditing && _selected.isEmpty) {
-      _snack('Please select at least one teacher.', Colors.orange);
+      _snack('Please select at least one teacher.', Canaan.warning);
       return;
     }
     setState(() => _isSaving = true);
@@ -171,7 +164,7 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
         );
         if (!mounted) return;
         _snack(ok ? '✅ Task updated.' : 'Could not update. Try again.',
-            ok ? Colors.green : Colors.red);
+            ok ? Canaan.teal : Canaan.danger);
         if (ok) Navigator.pop(context, true);
       } else {
         final chosen = _teachers
@@ -188,16 +181,16 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
         );
         if (!mounted) return;
         if (id.isEmpty) {
-          _snack('Could not create the task. Try again.', Colors.red);
+          _snack('Could not create the task. Try again.', Canaan.danger);
         } else {
           _snack(
               '✅ Task assigned to ${chosen.length} teacher${chosen.length == 1 ? '' : 's'}.',
-              Colors.green);
+              Canaan.teal);
           Navigator.pop(context, true);
         }
       }
     } catch (e) {
-      _snack('Could not save. Please try again. ($e)', Colors.red);
+      _snack('Could not save. Please try again. ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -206,23 +199,8 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(_isEditing ? 'Edit Teacher Task' : 'Add Teacher Task',
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600, color: Colors.white)),
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(_isEditing ? 'Edit Teacher Task' : 'Add Teacher Task'),
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
@@ -230,191 +208,202 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _label('Task Title'),
-              TextFormField(
-                controller: _titleController,
-                style: GoogleFonts.poppins(fontSize: 14),
-                decoration: _dec('e.g. Prepare Memory Verse Activity'),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Title is required'
-                    : null,
+              AdminHeader(
+                icon: _isEditing ? Icons.edit_rounded : Icons.add_task_rounded,
+                title: _isEditing ? 'Edit Teacher Task' : 'Add Teacher Task',
+                subtitle: _isEditing
+                    ? 'Update the task fields below.'
+                    : 'Create a task and assign it to teachers.',
+                accent: Canaan.royal,
               ),
-              const SizedBox(height: 14),
-              _label('Description'),
-              TextFormField(
-                controller: _descController,
-                maxLines: 4,
-                style: GoogleFonts.poppins(fontSize: 14),
-                decoration: _dec(
-                    'What should the teacher do, and for whom?'),
-                validator: (v) => v == null || v.trim().isEmpty
-                    ? 'Description is required'
-                    : null,
-              ),
-              const SizedBox(height: 14),
-              _label('Task Type'),
-              DropdownButtonFormField<String>(
-                initialValue: _customType ? 'Custom…' : _type,
-                items: [
-                  for (final t in TaskService.predefinedTypes)
-                    DropdownMenuItem(
-                      value: t,
-                      child: Text(t,
-                          style:
-                              GoogleFonts.poppins(fontSize: 14)),
-                    ),
-                  DropdownMenuItem(
-                    value: 'Custom…',
-                    child: Text('Custom…',
-                        style: GoogleFonts.poppins(fontSize: 14)),
-                  ),
-                ],
-                onChanged: (v) {
-                  if (v == null) return;
-                  setState(() {
-                    _customType = v == 'Custom…';
-                    if (!_customType) _type = v;
-                  });
-                },
-                style: GoogleFonts.poppins(
-                    fontSize: 14, color: const Color(0xFF111827)),
-                dropdownColor: Colors.white,
-                decoration: _dec(''),
-              ),
-              if (_customType) ...[
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: _customTypeController,
-                  style: GoogleFonts.poppins(fontSize: 14),
-                  decoration:
-                      _dec('Type the custom task type…'),
-                  validator: (v) {
-                    if (!_customType) return null;
-                    return v == null || v.trim().isEmpty
-                        ? 'Custom type is required'
-                        : null;
-                  },
-                ),
-              ],
-              const SizedBox(height: 14),
-              _label('Section'),
-              DropdownButtonFormField<String>(
-                initialValue: _section,
-                items: const [
-                  DropdownMenuItem(
-                      value: '', child: Text('All Sections')),
-                  DropdownMenuItem(
-                      value: 'sub-junior', child: Text('Sub Junior')),
-                  DropdownMenuItem(
-                      value: 'junior', child: Text('Junior')),
-                  DropdownMenuItem(
-                      value: 'senior', child: Text('Senior')),
-                ],
-                onChanged: (v) {
-                  setState(
-                      () => _section = v ?? '');
-                  _loadTeachers();
-                },
-                style: GoogleFonts.poppins(
-                    fontSize: 14, color: const Color(0xFF111827)),
-                dropdownColor: Colors.white,
-                decoration: _dec(''),
-              ),
-              if (!_isEditing) ...[
-                const SizedBox(height: 14),
-                Row(
+              const SizedBox(height: 16),
+              AdminCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: _label('Assign To')),
-                    TextButton(
-                      onPressed: _loadingTeachers
-                          ? null
-                          : () => setState(() => _selected.addAll(
-                              _teachers.map((t) =>
-                                  (t['id'] ?? '').toString()))),
-                      child: Text('Select all',
-                          style: GoogleFonts.poppins(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF1565C0))),
+                    fieldLabel('Task Title'),
+                    TextFormField(
+                      controller: _titleController,
+                      style: Canaan.text(14),
+                      decoration: adminFieldDecoration(
+                          hint: 'e.g. Prepare Memory Verse Activity'),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Title is required'
+                          : null,
                     ),
-                    TextButton(
-                      onPressed: _loadingTeachers
-                          ? null
-                          : () => setState(() => _selected.clear()),
-                      child: Text('Clear',
-                          style: GoogleFonts.poppins(
-                              fontSize: 12.5,
-                              color: Colors.grey.shade600)),
+                    const SizedBox(height: 14),
+                    fieldLabel('Description'),
+                    TextFormField(
+                      controller: _descController,
+                      maxLines: 4,
+                      style: Canaan.text(14),
+                      decoration: adminFieldDecoration(
+                          hint: 'What should the teacher do, and for whom?'),
+                      validator: (v) => v == null || v.trim().isEmpty
+                          ? 'Description is required'
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+                    fieldLabel('Task Type'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _customType ? 'Custom…' : _type,
+                      items: [
+                        for (final t in TaskService.predefinedTypes)
+                          DropdownMenuItem(
+                            value: t,
+                            child: Text(t,
+                                style:
+                                    GoogleFonts.poppins(fontSize: 14)),
+                          ),
+                        DropdownMenuItem(
+                          value: 'Custom…',
+                          child: Text('Custom…',
+                              style: GoogleFonts.poppins(fontSize: 14)),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _customType = v == 'Custom…';
+                          if (!_customType) _type = v;
+                        });
+                      },
+                      style: GoogleFonts.poppins(
+                          fontSize: 14, color: Canaan.ink),
+                      dropdownColor: Colors.white,
+                      decoration: adminFieldDecoration(),
+                    ),
+                    if (_customType) ...[
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: _customTypeController,
+                        style: Canaan.text(14),
+                        decoration: adminFieldDecoration(
+                            hint: 'Type the custom task type…'),
+                        validator: (v) {
+                          if (!_customType) return null;
+                          return v == null || v.trim().isEmpty
+                              ? 'Custom type is required'
+                              : null;
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    fieldLabel('Section'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _section,
+                      items: const [
+                        DropdownMenuItem(
+                            value: '', child: Text('All Sections')),
+                        DropdownMenuItem(
+                            value: 'sub-junior', child: Text('Sub Junior')),
+                        DropdownMenuItem(
+                            value: 'junior', child: Text('Junior')),
+                        DropdownMenuItem(
+                            value: 'senior', child: Text('Senior')),
+                      ],
+                      onChanged: (v) {
+                        setState(
+                            () => _section = v ?? '');
+                        _loadTeachers();
+                      },
+                      style: GoogleFonts.poppins(
+                          fontSize: 14, color: Canaan.ink),
+                      dropdownColor: Colors.white,
+                      decoration: adminFieldDecoration(),
                     ),
                   ],
                 ),
-                _teacherPicker(),
-              ],
-              const SizedBox(height: 14),
-              _label('Due Date'),
-              GestureDetector(
-                onTap: _pickDue,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 15),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: Row(
+              ),
+              if (!_isEditing) ...[
+                const SizedBox(height: 14),
+                AdminCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.calendar_month_rounded,
-                          color: Color(0xFF1565C0), size: 22),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          _prettyDue(_due),
-                          style: GoogleFonts.poppins(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF111827)),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(child: fieldLabel('Assign To')),
+                          TextButton(
+                            onPressed: _loadingTeachers
+                                ? null
+                                : () => setState(() => _selected.addAll(
+                                    _teachers.map((t) =>
+                                        (t['id'] ?? '').toString()))),
+                            child: Text('Select all',
+                                style: GoogleFonts.poppins(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Canaan.royal)),
+                          ),
+                          TextButton(
+                            onPressed: _loadingTeachers
+                                ? null
+                                : () => setState(() => _selected.clear()),
+                            child: Text('Clear',
+                                style: GoogleFonts.poppins(
+                                    fontSize: 12.5,
+                                    color: Canaan.muted)),
+                          ),
+                        ],
                       ),
-                      Text(TaskService.dueLabel(
-                          TaskService.dateStr(_due)),
-                          style: GoogleFonts.poppins(
-                              fontSize: 12,
-                              color: Colors.grey.shade500)),
+                      _teacherPicker(),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: _isSaving ? null : _save,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF22C55E),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor:
-                        const Color(0xFF22C55E).withValues(alpha: 0.5),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    elevation: 0,
-                  ),
-                  child: _isSaving
-                      ? const SizedBox(
-                          height: 24,
-                          width: 24,
-                          child: CircularProgressIndicator(
-                              color: Colors.white, strokeWidth: 2.5))
-                      : Text(
-                          _isEditing
-                              ? 'Save Changes'
-                              : 'Create Task',
-                          style: GoogleFonts.poppins(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700)),
+              ],
+              const SizedBox(height: 14),
+              AdminCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    fieldLabel('Due Date'),
+                    GestureDetector(
+                      onTap: _pickDue,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 15),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_month_rounded,
+                                color: Canaan.royal, size: 22),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _prettyDue(_due),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: Canaan.ink),
+                              ),
+                            ),
+                            Text(TaskService.dueLabel(
+                                TaskService.dateStr(_due)),
+                                style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    color: Canaan.muted)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 20),
+              AdminPrimaryButton(
+                label: _isEditing ? 'Save Changes' : 'Create Task',
+                icon: _isEditing ? Icons.save_rounded : Icons.add_rounded,
+                loading: _isSaving,
+                color: Canaan.teal,
+                onPressed: _save,
               ),
               const SizedBox(height: 8),
             ],
@@ -432,43 +421,6 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
     return '${weekdays[d.weekday - 1]}, ${TaskService.prettyDate(TaskService.dateStr(d))}';
   }
 
-  Widget _label(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(text,
-          style: GoogleFonts.poppins(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFF111827))),
-    );
-  }
-
-  InputDecoration _dec(String hint) {
-    return InputDecoration(
-      hintText: hint.isEmpty ? null : hint,
-      hintStyle:
-          GoogleFonts.poppins(color: Colors.grey.shade400, fontSize: 13),
-      filled: true,
-      fillColor: const Color(0xFFF8FAFC),
-      border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200)),
-      focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide:
-              const BorderSide(color: Color(0xFF1565C0), width: 2)),
-      errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red)),
-      focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Colors.red, width: 2)),
-    );
-  }
-
   Widget _teacherPicker() {
     if (_loadingTeachers) {
       return Container(
@@ -477,11 +429,11 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
+          border: Border.all(color: Canaan.border),
         ),
         child: const Center(
             child: CircularProgressIndicator(
-                color: Color(0xFF1565C0))),
+                color: Canaan.royal)),
       );
     }
     if (_teachers.isEmpty) {
@@ -491,19 +443,19 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
+          border: Border.all(color: Canaan.border),
         ),
         child: Text('No teachers found for this section.',
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
-                fontSize: 13.5, color: Colors.grey.shade500)),
+                fontSize: 13.5, color: Canaan.muted)),
       );
     }
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: Canaan.border),
       ),
       child: ListView.separated(
         shrinkWrap: true,
@@ -526,16 +478,20 @@ class _TeacherTaskFormPageState extends State<TeacherTaskFormPage> {
               }
             }),
             title: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: const Color(0xFF111827))),
+                    color: Canaan.ink)),
             subtitle: Text(
                 TaskService.prettySection(
                     (t['section'] ?? '').toString()),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.poppins(
-                    fontSize: 12, color: Colors.grey.shade500)),
-            activeColor: const Color(0xFF1565C0),
+                    fontSize: 12, color: Canaan.muted)),
+            activeColor: Canaan.royal,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 12),
             dense: true,

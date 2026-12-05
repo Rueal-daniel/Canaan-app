@@ -48,6 +48,7 @@ class NotificationService {
   static const typeCertificate = 'certificate';
   static const typeAlert = 'alert';
   static const typeComplaint = 'complaint';
+  static const typeTeacherAssignment = 'teacher_assignment';
 
   // -- audiences -------------------------------------------------------------
   static const audienceAll = 'all';
@@ -80,7 +81,9 @@ class NotificationService {
   static const destCertificates = 'certificates'; // → Certificates page
   static const destAlerts = 'alerts'; // → Alerts inbox
   static const destComplaints = 'complaints'; // Admin → Complaints
+  static const destMyTeachingSchedule = 'my_teaching_schedule'; // Teacher → My Teaching Schedule
   static const destAppUpdate = 'app_update'; // → Update Available popup
+  static const destAttendanceWarnings = 'attendance_warnings'; // → Attendance Warnings page
   static const typeAppUpdate = 'app_update';
 
   static const _archiveLastRunKey = 'canaan_notif_archive_last_run';
@@ -1271,6 +1274,101 @@ class NotificationService {
       destination: destComplaints,
       audience: audienceAdmins,
     );
+  }
+
+  // -- weekly teacher assignments ------------------------------------------
+  //
+  // Admin assigns a teacher to a section on a Saturday → notify the
+  // selected teacher (individual). One event per assignment
+  // (`related_id = teacher_assignment:{id}`), so re-publishes never
+  // duplicate it. Tapping opens My Teaching Schedule.
+  static Future<void> teacherAssignmentAssigned({
+    required String assignmentId,
+    required String teacherId,
+    required String teacherName,
+    required String section,
+    required String assignmentDate,
+  }) async {
+    if (assignmentId.isEmpty || teacherId.isEmpty) return;
+    final secLabel = secPretty(section);
+    return publish(
+      type: typeTeacherAssignment,
+      title: 'New Teaching Assignment',
+      message:
+          'You have been assigned to teach $secLabel on Saturday, $assignmentDate.',
+      titleNe: 'नयाँ शिक्षण नियुक्ति',
+      messageNe:
+          'तपाईंलाई $secLabel सेक्शनको लागि शनिबार, $assignmentDate मा पढाउने नियुक्ति भएको छ।',
+      relatedId: 'teacher_assignment:$assignmentId',
+      destination: destMyTeachingSchedule,
+      audience: audienceIndividual,
+      userId: teacherId,
+      section: section,
+    );
+  }
+
+  // Admin changes an assignment → notify the newly assigned teacher AND
+  // the previously assigned teacher (that their assignment changed).
+  static Future<void> teacherAssignmentChanged({
+    required String assignmentId,
+    required String newTeacherId,
+    required String newTeacherName,
+    required String prevTeacherId,
+    required String prevTeacherName,
+    required String section,
+    required String assignmentDate,
+    required bool teacherChanged,
+  }) async {
+    if (assignmentId.isEmpty) return;
+    final secLabel = secPretty(section);
+    final baseMessage =
+        'Your teaching assignment for $secLabel on Saturday, $assignmentDate has been updated.';
+
+    // Notify the newly assigned teacher.
+    if (newTeacherId.isNotEmpty && teacherChanged) {
+      await publish(
+        type: typeTeacherAssignment,
+        title: 'New Teaching Assignment',
+        message:
+            'You have been assigned to teach $secLabel on Saturday, $assignmentDate.',
+        titleNe: 'नयाँ शिक्षण नियुक्ति',
+        messageNe:
+            'तपाईंलाई $secLabel सेक्शनको लागि शनिबार, $assignmentDate मा पढाउने नियुक्ति भएको छ।',
+        relatedId: 'teacher_assignment:$assignmentId:new',
+        destination: destMyTeachingSchedule,
+        audience: audienceIndividual,
+        userId: newTeacherId,
+        section: section,
+      );
+    }
+
+    // Notify the previously assigned teacher that their assignment changed.
+    if (prevTeacherId.isNotEmpty &&
+        prevTeacherId != newTeacherId &&
+        teacherChanged) {
+      await publish(
+        type: typeTeacherAssignment,
+        title: 'Teaching Assignment Changed',
+        message:
+            'You are no longer assigned to teach $secLabel on Saturday, $assignmentDate. $baseMessage',
+        titleNe: 'शिक्षण नियुक्ति परिवर्तन',
+        messageNe:
+            'तपाईं $secLabel सेक्शनको लागि शनिबार, $assignmentDate मा पढाउनपनि नियुक्त हुनुहुन्न। $baseMessage',
+        relatedId: 'teacher_assignment:$assignmentId:changed',
+        destination: destMyTeachingSchedule,
+        audience: audienceIndividual,
+        userId: prevTeacherId,
+        section: section,
+      );
+    }
+  }
+
+  static String secPretty(String? section) {
+    final s = (section ?? '').trim().toLowerCase();
+    if (s == 'sub-junior' || s == 'sub junior') return 'Sub Junior';
+    if (s == 'junior') return 'Junior';
+    if (s == 'senior') return 'Senior';
+    return s.isEmpty ? '' : s[0].toUpperCase() + s.substring(1);
   }
 
   // -- retention ---------------------------------------------------------------

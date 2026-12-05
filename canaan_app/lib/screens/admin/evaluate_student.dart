@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../services/language_service.dart';
 import '../../services/leave_service.dart';
 import '../../services/progress_service.dart';
+import '../../widgets/admin_premium.dart';
 import '../../widgets/star_rating.dart';
 
 /// Admin → Students → Student Progress → Evaluate.
@@ -115,15 +116,7 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
   }
 
   void _snack(String message, Color color) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: color,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
+    adminSnack(context, message, color);
   }
 
   String? _pctValidator(String? v) {
@@ -152,10 +145,10 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
         evaluatedBy: widget.adminName,
       );
       if (!mounted) return;
-      _snack(tr('pg_saved'), Colors.green);
+      _snack(tr('pg_saved'), Canaan.teal);
       Navigator.pop(context, true);
     } catch (e) {
-      _snack('${tr('pg_save_fail')} ($e)', Colors.red);
+      _snack('${tr('pg_save_fail')} ($e)', Canaan.danger);
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -164,29 +157,12 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F5F9),
-      appBar: AppBar(
-        elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF0D47A1), Color(0xFF1976D2), Color(0xFF42A5F5)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
-        title: Text(tr('pg_eval_title'),
-            style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontSize: 16)),
-        iconTheme: const IconThemeData(color: Colors.white),
+      backgroundColor: Canaan.bg,
+      appBar: adminAppBar(
+        tr('pg_eval_title'),
       ),
       body: _isLoading
-          ? const Center(
-              child:
-                  CircularProgressIndicator(color: Color(0xFF1565C0)))
+          ? const AdminLoading()
           : Form(
               key: _formKey,
               child: SingleChildScrollView(
@@ -198,7 +174,7 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
                     const SizedBox(height: 14),
                     _autoCard(
                       icon: Icons.calendar_month_rounded,
-                      color: const Color(0xFF22C55E),
+                      color: Canaan.teal,
                       title: 'Attendance',
                       subtitle: tr('pg_auto'),
                       percent: _attendance.percent,
@@ -208,7 +184,7 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
                     const SizedBox(height: 12),
                     _autoCard(
                       icon: Icons.menu_book_rounded,
-                      color: const Color(0xFF6366F1),
+                      color: Canaan.violet,
                       title: 'Memory Verse Recitation',
                       subtitle: tr('pg_auto'),
                       percent: _memory.percent,
@@ -216,15 +192,11 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
                           '${_memory.recited} Recited · ${_memory.halfRecited} Half · ${_memory.notRecited} Not · ${_memory.total} Verses',
                     ),
                     const SizedBox(height: 20),
-                    Text(tr('pg_admin_eval'),
-                        style: GoogleFonts.poppins(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF111827))),
+                    SectionTitle(tr('pg_admin_eval')),
                     const SizedBox(height: 12),
                     _evalCard(
                       icon: Icons.waving_hand_rounded,
-                      color: const Color(0xFFFF9F0A),
+                      color: Canaan.warning,
                       title: tr('pg_participation'),
                       pctController: _partPctController,
                       rating: _partRating,
@@ -237,7 +209,7 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
                     const SizedBox(height: 12),
                     _evalCard(
                       icon: Icons.verified_user_rounded,
-                      color: const Color(0xFF0E9F6E),
+                      color: Canaan.teal,
                       title: tr('pg_discipline'),
                       pctController: _discPctController,
                       rating: _discRating,
@@ -250,33 +222,12 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
                     const SizedBox(height: 20),
                     _starsCard(),
                     const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: ElevatedButton(
-                        onPressed: _isSaving ? null : _save,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF22C55E),
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor:
-                              const Color(0xFF22C55E)
-                                  .withValues(alpha: 0.5),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
-                          elevation: 0,
-                        ),
-                        child: _isSaving
-                            ? const SizedBox(
-                                height: 24,
-                                width: 24,
-                                child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2.5))
-                            : Text(tr('pg_save'),
-                                style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700)),
-                      ),
+                    AdminPrimaryButton(
+                      label: tr('pg_save'),
+                      icon: Icons.save_rounded,
+                      loading: _isSaving,
+                      color: Canaan.teal,
+                      onPressed: _save,
                     ),
                     const SizedBox(height: 8),
                   ],
@@ -287,44 +238,11 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
   }
 
   Widget _identityCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF1565C0).withValues(alpha: 0.3),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(tr('pg_eval_title'),
-              style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: 0.85))),
-          const SizedBox(height: 4),
-          Text(widget.fullName,
-              style: GoogleFonts.poppins(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white)),
-          const SizedBox(height: 4),
-          Text(_prettySection(_section),
-              style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  color: Colors.white.withValues(alpha: 0.85))),
-        ],
-      ),
+    return AdminHeader(
+      icon: Icons.person_rounded,
+      title: widget.fullName,
+      subtitle: '${tr('pg_eval_title')} · ${_prettySection(_section)}',
+      accent: Canaan.royal,
     );
   }
 
@@ -336,21 +254,8 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
     required double percent,
     required String detail,
   }) {
-    return Container(
-      width: double.infinity,
+    return AdminCard(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Row(
         children: [
           Container(
@@ -367,17 +272,18 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: GoogleFonts.poppins(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF111827))),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.semi(15)),
                 Text(subtitle,
-                    style: GoogleFonts.poppins(
-                        fontSize: 12, color: Colors.grey.shade500)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.meta(12)),
                 const SizedBox(height: 4),
                 Text(detail,
-                    style: GoogleFonts.poppins(
-                        fontSize: 12.5, color: const Color(0xFF475569))),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.text(12.5)),
               ],
             ),
           ),
@@ -402,21 +308,8 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
     required TextEditingController commentController,
     required String commentHint,
   }) {
-    return Container(
-      width: double.infinity,
+    return AdminCard(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFF1F5F9)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -433,50 +326,26 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(title,
-                    style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF111827))),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Canaan.semi(16)),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          Text(tr('pg_pct'),
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF111827))),
-          const SizedBox(height: 6),
+          fieldLabel(tr('pg_pct')),
           TextFormField(
             controller: pctController,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: GoogleFonts.poppins(fontSize: 15),
+            style: Canaan.text(15),
             validator: _pctValidator,
-            decoration: InputDecoration(
-              hintText: '0 – 100',
+            decoration: adminFieldDecoration(hint: '0 – 100').copyWith(
               suffixText: '%',
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-              enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade200)),
-              focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: Color(0xFF1565C0), width: 2)),
             ),
           ),
           const SizedBox(height: 12),
-          Text(tr('pg_rating'),
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF111827))),
-          const SizedBox(height: 6),
+          fieldLabel(tr('pg_rating')),
           DropdownButtonFormField<String>(
             initialValue: rating,
             items: [
@@ -491,51 +360,17 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
               if (v != null) onRating(v);
             },
             style: GoogleFonts.poppins(
-                fontSize: 14, color: const Color(0xFF111827)),
+                fontSize: 14, color: Canaan.ink),
             dropdownColor: Colors.white,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-              enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade200)),
-              focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: Color(0xFF1565C0), width: 2)),
-            ),
+            decoration: adminFieldDecoration(),
           ),
           const SizedBox(height: 12),
-          Text(tr('pg_comment'),
-              style: GoogleFonts.poppins(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF111827))),
-          const SizedBox(height: 6),
+          fieldLabel(tr('pg_comment')),
           TextFormField(
             controller: commentController,
             maxLines: 2,
-            style: GoogleFonts.poppins(fontSize: 14),
-            decoration: InputDecoration(
-              hintText: commentHint,
-              hintStyle: GoogleFonts.poppins(
-                  color: Colors.grey.shade400, fontSize: 13),
-              filled: true,
-              fillColor: const Color(0xFFF8FAFC),
-              border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none),
-              enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.shade200)),
-              focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      const BorderSide(color: Color(0xFF1565C0), width: 2)),
-            ),
+            style: Canaan.text(14),
+            decoration: adminFieldDecoration(hint: commentHint),
           ),
         ],
       ),
@@ -543,33 +378,16 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
   }
 
   Widget _starsCard() {
-    return Container(
-      width: double.infinity,
+    return AdminCard(
       padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
       child: Column(
         children: [
           Text(tr('pg_overall_rating'),
-              style: GoogleFonts.poppins(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF111827))),
+              style: Canaan.semi(16)),
           const SizedBox(height: 4),
           Text(tr('pg_star_hint'),
-              style: GoogleFonts.poppins(
-                  fontSize: 12, color: Colors.grey.shade500)),
+              textAlign: TextAlign.center,
+              style: Canaan.meta(12)),
           const SizedBox(height: 12),
           StarPicker(
             stars: _stars,
@@ -583,7 +401,7 @@ class _EvaluateStudentPageState extends State<EvaluateStudentPage> {
             style: GoogleFonts.poppins(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: const Color(0xFFB45309)),
+                color: Canaan.amberDark),
           ),
         ],
       ),
